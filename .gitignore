@@ -1,0 +1,12 @@
+target/
+node_modules/
+# H2 database and runtime files of the application
+data/
+*.log
+# IDE
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/

@@ -1,0 +1,903 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" xmlns:bioc="http://bpmn.io/schema/bpmn/biocolor/1.0" xmlns:color="http://www.omg.org/spec/BPMN/non-normative/color/1.0" id="Definitions_claim_handling_without_agent" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:message id="Message_claimReportedWithoutAgent" name="ClaimReportedWithoutAgent" />
+  <bpmn:process id="claim-handling-without-agent" name="Claim handling without agent" isExecutable="true" camunda:historyTimeToLive="1" camunda:isStartableInTasklist="false">
+    <bpmn:documentation>Comparison for claim-handling: the same case without an AI agent, the order of the steps fixed by gateways and the recommendation from a decision table. Only a picture for the "How it works" page, not deployed.</bpmn:documentation>
+    <bpmn:startEvent id="claimReported" name="Claim reported">
+      <bpmn:documentation>Started by the message ClaimReportedWithoutAgent with the same variables as ClaimReported; sets the counter photoRequests to 0.</bpmn:documentation>
+      <bpmn:extensionElements>
+        <camunda:executionListener event="end">
+          <camunda:script scriptFormat="groovy">execution.setVariable('photoRequests', 0)</camunda:script>
+        </camunda:executionListener>
+      </bpmn:extensionElements>
+      <bpmn:outgoing>Flow_start_check</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="MessageEventDefinition_claimReportedWithoutAgent" messageRef="Message_claimReportedWithoutAgent" />
+    </bpmn:startEvent>
+    <bpmn:exclusiveGateway id="beforeCheck">
+      <bpmn:incoming>Flow_start_check</bpmn:incoming>
+      <bpmn:incoming>Flow_received_yes</bpmn:incoming>
+      <bpmn:outgoing>Flow_to_check</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:subProcess id="checkPhotos" name="Check photos">
+      <bpmn:documentation>The same steps as "Check photos" with the agent. It also returns forensicsFlagged, because a decision table cannot read the free-text finding.</bpmn:documentation>
+      <bpmn:extensionElements>
+        <camunda:inputOutput>
+          <camunda:inputParameter name="viewsAnswer" />
+          <camunda:inputParameter name="damageBoxesAnswer" />
+        </camunda:inputOutput>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_to_check</bpmn:incoming>
+      <bpmn:outgoing>Flow_check_complete</bpmn:outgoing>
+      <bpmn:startEvent id="photosToCheck" name="Photos to check">
+        <bpmn:outgoing>Flow_start_views</bpmn:outgoing>
+      </bpmn:startEvent>
+      <bpmn:serviceTask id="checkViews" name="Check views with AI" camunda:asyncBefore="true">
+        <bpmn:documentation>AI connector: the photos go to the language model as images, the answer comes as JSON.</bpmn:documentation>
+        <bpmn:extensionElements>
+          <camunda:failedJobRetryTimeCycle>R2/PT5S</camunda:failedJobRetryTimeCycle>
+          <camunda:connector>
+            <camunda:inputOutput>
+              <camunda:inputParameter name="agentName">Photo check</camunda:inputParameter>
+              <camunda:inputParameter name="message">Check the attached photos for claim ${claimNumber}. Customer's description: ${description}
+Three views are required: Overview (whole vehicle), License plate (readable), Damage detail (close-up of the damage).</camunda:inputParameter>
+              <camunda:inputParameter name="instruction">You check photos of motor insurance claims for an insurance company.
+Answer only with a JSON object, without Markdown and without any other text:
+{"missingViews": ["..."], "licensePlate": "...", "photoFinding": "..."}
+- missingViews: only values from Overview, License plate, Damage detail; an empty list if everything is there. A view is missing only if it is not visible on any photo; one photo can show several views, e.g. Overview and License plate.
+- licensePlate: the license plate as it is readable on a photo, otherwise empty. Never take it from the text you were given.
+- photoFinding: at most two sentences in English on what the photos show and whether it matches the description.
+Do not invent anything that is not visible on the photos.</camunda:inputParameter>
+              <camunda:inputParameter name="instructionMode">replace</camunda:inputParameter>
+              <camunda:inputParameter name="documents">
+                <camunda:script scriptFormat="groovy">// the photos only: the claim report (PDF) is for people; its data reach the process from the claims system
+execution.getVariable('documentNames').toString().split(',').collect { it.trim() }.findAll { it.startsWith('photo') }.join(',')</camunda:script>
+              </camunda:inputParameter>
+              <camunda:outputParameter name="viewsAnswer">${output}</camunda:outputParameter>
+            </camunda:inputOutput>
+            <camunda:connectorId>cibseven-ai-agent</camunda:connectorId>
+          </camunda:connector>
+        </bpmn:extensionElements>
+        <bpmn:incoming>Flow_start_views</bpmn:incoming>
+        <bpmn:outgoing>Flow_views_read</bpmn:outgoing>
+      </bpmn:serviceTask>
+      <bpmn:scriptTask id="readAnswer" name="Read AI answer" scriptFormat="groovy">
+        <bpmn:documentation>Reads the JSON answer; an unreadable answer becomes a finding instead of an error. Only Overview, License plate and Damage detail count as missing views.</bpmn:documentation>
+        <bpmn:incoming>Flow_views_read</bpmn:incoming>
+        <bpmn:outgoing>Flow_read_mark</bpmn:outgoing>
+        <bpmn:script>def text = (execution.getVariable('viewsAnswer') ?: '').toString()
+def missing = 'unknown'
+def finding = 'AI answer not readable: ' + text.take(200)
+def licensePlate = ''
+// The three views and how a model may spell them; additions such as "License plate (readable)" do not matter
+def views = ['Overview': ['overview'], 'License plate': ['license plate', 'licence plate', 'number plate'], 'Damage detail': ['damage detail']]
+int a = text.indexOf('{')
+int b = text.lastIndexOf('}')
+if (a &gt;= 0 &amp;&amp; b &gt; a) {
+  try {
+    def j = new groovy.json.JsonSlurper().parseText(text.substring(a, b + 1))
+    def raw = j.missingViews
+    def named = raw instanceof List ? raw : (raw instanceof String ? (raw.split(',') as List) : null)
+    if (named != null) {
+      def names = named.collect { it.toString().trim().toLowerCase() }
+      missing = views.findAll { view, spellings -&gt; names.any { n -&gt; spellings.any { n.startsWith(it) } } }.keySet().join(', ')
+    }
+    finding = (j.photoFinding ?: '').toString()
+    licensePlate = (j.licensePlate ?: '').toString().trim()
+  } catch (Exception e) {
+    finding = 'AI answer is not valid JSON: ' + text.take(200)
+  }
+}
+execution.setVariable('missingViews', missing)
+execution.setVariable('photoFinding', finding.take(1000))
+execution.setVariable('licensePlate', licensePlate.take(20))</bpmn:script>
+      </bpmn:scriptTask>
+      <bpmn:serviceTask id="markDamage" name="Mark damage with AI" camunda:asyncBefore="true">
+        <bpmn:documentation>AI connector with the photos only: boxes around the visible damage, for the UI; the rules do not read them.</bpmn:documentation>
+        <bpmn:extensionElements>
+          <camunda:failedJobRetryTimeCycle>R2/PT5S</camunda:failedJobRetryTimeCycle>
+          <camunda:connector>
+            <camunda:inputOutput>
+              <camunda:inputParameter name="agentName">Damage marking</camunda:inputParameter>
+              <camunda:inputParameter name="message">Mark the damage on the attached photos for claim ${claimNumber}. Customer's description: ${description}</camunda:inputParameter>
+              <camunda:inputParameter name="instruction">You mark damage on photos of vehicles.
+Answer only with a JSON object, without Markdown and without any other text:
+{"boxes": [{"photo": 1, "part": "...", "box": [0, 0, 0, 0]}]}
+- one box around the damaged area per visible damage, at most three per photo.
+- photo: number of the photo in the order of the attached images, the first image is 1.
+- part: the damaged part in a few words, in English.
+- box: left, top, right, bottom in thousandths of the image width or height (0 to 1000, top left is 0, 0).
+- An empty list if no damage is visible.</camunda:inputParameter>
+              <camunda:inputParameter name="instructionMode">replace</camunda:inputParameter>
+              <camunda:inputParameter name="documents">
+                <camunda:script scriptFormat="groovy">execution.getVariable('documentNames').toString().split(',').collect { it.trim() }.findAll { it.startsWith('photo') }.join(',')</camunda:script>
+              </camunda:inputParameter>
+              <camunda:outputParameter name="damageBoxesAnswer">${output}</camunda:outputParameter>
+            </camunda:inputOutput>
+            <camunda:connectorId>cibseven-ai-agent</camunda:connectorId>
+          </camunda:connector>
+        </bpmn:extensionElements>
+        <bpmn:incoming>Flow_read_mark</bpmn:incoming>
+        <bpmn:outgoing>Flow_mark_boxes</bpmn:outgoing>
+      </bpmn:serviceTask>
+      <bpmn:scriptTask id="storeBoxes" name="Store damage boxes" scriptFormat="groovy">
+        <bpmn:documentation>Checks the boxes (four values inside the image, not tiny, at most twelve) and stores them as damageBoxes on the case, for the UI. Anything unreadable is left out.</bpmn:documentation>
+        <bpmn:incoming>Flow_mark_boxes</bpmn:incoming>
+        <bpmn:outgoing>Flow_boxes_forensics</bpmn:outgoing>
+        <bpmn:script>def text = (execution.getVariable('damageBoxesAnswer') ?: '').toString()
+def photoNames = execution.getVariable('documentNames').toString().split(',').collect { it.trim() }.findAll { it.startsWith('photo') }
+def boxes = []
+int a = text.indexOf('{')
+int b = text.lastIndexOf('}')
+if (a &gt;= 0 &amp;&amp; b &gt; a) {
+  try {
+    def j = new groovy.json.JsonSlurper().parseText(text.substring(a, b + 1))
+    def list = j.boxes instanceof List ? j.boxes : []
+    // Scale per answer: some models answer in fractions (0 to 1) or in percent instead of thousandths
+    def values = list.collectMany { m -&gt; m instanceof Map &amp;&amp; m.box instanceof List ? m.box.findAll { it instanceof Number } : [] }
+    def largest = values ? values.collect { it as BigDecimal }.max() : 0
+    def factor = largest &lt;= 1 ? 1000 : (largest &lt;= 100 ? 10 : 1)
+    // Values above 1000 are pixels; without the image size they cannot be converted: better no boxes than wrong ones
+    if (largest &gt; 1000) list = []
+    list.each { m -&gt;
+      try {
+        int nr = m.photo as Integer
+        def r = (m.box instanceof List ? m.box : []).collect { (it as BigDecimal) * factor }
+        if (nr &lt; 1 || nr &gt; photoNames.size() || r.size() != 4) return
+        r = r.collect { Math.max(0L, Math.min(1000L, Math.round(it as double))) }
+        if (r[2] - r[0] &lt; 5 || r[3] - r[1] &lt; 5) return
+        // Latin letters, digits and plain punctuation only: some models mix in other scripts
+        def part = (m.part ?: '').toString().replaceAll(/[^\p{IsLatin}\d\s,.()'-]+/, ' ').replaceAll(/\s+/, ' ').trim()
+        boxes &lt;&lt; [photo: photoNames[nr - 1], part: part.take(60), box: r]
+      } catch (Exception unreadable) {
+        // a single box is not readable: leave it out
+      }
+    }
+  } catch (Exception e) {
+    // the answer is not valid JSON: no boxes, the case continues
+  }
+}
+execution.getProcessInstance().setVariable('damageBoxes', groovy.json.JsonOutput.toJson(boxes.take(12)))</bpmn:script>
+      </bpmn:scriptTask>
+      <bpmn:serviceTask id="imageForensics" name="Check image forensics" camunda:asyncBefore="true">
+        <bpmn:documentation>HTTP connector: sends the photos to the image forensics service at the configured address, never one from the case. forensicsFlagged is true if it finds editing on a photo.</bpmn:documentation>
+        <bpmn:extensionElements>
+          <camunda:connector>
+            <camunda:inputOutput>
+              <camunda:inputParameter name="url">
+                <camunda:script scriptFormat="groovy">// From the configuration, never from the case: the bean example of the Spring Boot application (checked by its class,
+// so a process variable named example never counts), else the engine's environment variable, else the default
+def bean = null
+try { bean = example } catch (MissingPropertyException e) { bean = null }
+def base = bean?.getClass()?.name == 'org.cibseven.example.claims.ExampleProperties' ? bean.forensicsUrl
+  : (System.getenv('EXAMPLE_FORENSICS_URL') ?: 'http://127.0.0.1:8412/api/forensics')
+base</camunda:script>
+              </camunda:inputParameter>
+              <camunda:inputParameter name="method">POST</camunda:inputParameter>
+              <camunda:inputParameter name="headers">
+                <camunda:map>
+                  <camunda:entry key="Content-Type">application/json</camunda:entry>
+                </camunda:map>
+              </camunda:inputParameter>
+              <camunda:inputParameter name="payload">
+                <camunda:script scriptFormat="groovy">def names = execution.getVariable('documentNames').toString().split(',').collect { it.trim() }.findAll { it.startsWith('photo') }
+def images = names.collect { n -&gt;
+  def f = execution.getVariableTyped(n)
+  [name: n, fileName: f.filename, mimeType: f.mimeType, content: f.value.bytes.encodeBase64().toString()]
+}
+groovy.json.JsonOutput.toJson([claimNumber: execution.getVariable('claimNumber'), images: images])</camunda:script>
+              </camunda:inputParameter>
+              <camunda:outputParameter name="forensicsFinding">
+                <camunda:script scriptFormat="groovy">if (statusCode != 200) {
+  // A finding for the claims handler without the status code; the case continues without forensic check
+  return 'Forensics service unreachable, photos without forensic check.'
+}
+def r = new groovy.json.JsonSlurper().parseText(response)
+(r.finding ?: 'no finding').toString().take(500)</camunda:script>
+              </camunda:outputParameter>
+              <camunda:outputParameter name="forensicsFlagged">
+                <camunda:script scriptFormat="groovy">// true if the service recognizes editing on at least one photo; null without a finding (service unreachable)
+if (statusCode != 200) {
+  return null
+}
+def r = new groovy.json.JsonSlurper().parseText(response)
+(r.images ?: []).any { it.edited == true }</camunda:script>
+              </camunda:outputParameter>
+            </camunda:inputOutput>
+            <camunda:connectorId>http-connector</camunda:connectorId>
+          </camunda:connector>
+        </bpmn:extensionElements>
+        <bpmn:incoming>Flow_boxes_forensics</bpmn:incoming>
+        <bpmn:outgoing>Flow_forensics_end</bpmn:outgoing>
+      </bpmn:serviceTask>
+      <bpmn:endEvent id="photosChecked" name="Photos checked">
+        <bpmn:incoming>Flow_forensics_end</bpmn:incoming>
+      </bpmn:endEvent>
+      <bpmn:sequenceFlow id="Flow_start_views" sourceRef="photosToCheck" targetRef="checkViews" />
+      <bpmn:sequenceFlow id="Flow_views_read" sourceRef="checkViews" targetRef="readAnswer" />
+      <bpmn:sequenceFlow id="Flow_read_mark" sourceRef="readAnswer" targetRef="markDamage" />
+      <bpmn:sequenceFlow id="Flow_mark_boxes" sourceRef="markDamage" targetRef="storeBoxes" />
+      <bpmn:sequenceFlow id="Flow_boxes_forensics" sourceRef="storeBoxes" targetRef="imageForensics" />
+      <bpmn:sequenceFlow id="Flow_forensics_end" sourceRef="imageForensics" targetRef="photosChecked" />
+      <bpmn:textAnnotation id="TextAnnotation_views">
+        <bpmn:text>viewsAnswer (local)</bpmn:text>
+      </bpmn:textAnnotation>
+      <bpmn:association id="Association_views" associationDirection="None" sourceRef="checkViews" targetRef="TextAnnotation_views" />
+      <bpmn:textAnnotation id="TextAnnotation_read">
+        <bpmn:text>missingViews
+photoFinding
+licensePlate</bpmn:text>
+      </bpmn:textAnnotation>
+      <bpmn:association id="Association_read" associationDirection="None" sourceRef="readAnswer" targetRef="TextAnnotation_read" />
+      <bpmn:textAnnotation id="TextAnnotation_mark">
+        <bpmn:text>damageBoxesAnswer (local)</bpmn:text>
+      </bpmn:textAnnotation>
+      <bpmn:association id="Association_mark" associationDirection="None" sourceRef="markDamage" targetRef="TextAnnotation_mark" />
+      <bpmn:textAnnotation id="TextAnnotation_boxes">
+        <bpmn:text>damageBoxes (on the case, for the UI)</bpmn:text>
+      </bpmn:textAnnotation>
+      <bpmn:association id="Association_boxes" associationDirection="None" sourceRef="storeBoxes" targetRef="TextAnnotation_boxes" />
+      <bpmn:textAnnotation id="TextAnnotation_forensics">
+        <bpmn:text>forensicsFinding
+forensicsFlagged</bpmn:text>
+      </bpmn:textAnnotation>
+      <bpmn:association id="Association_forensics" associationDirection="None" sourceRef="imageForensics" targetRef="TextAnnotation_forensics" />
+  </bpmn:subProcess>
+    <bpmn:exclusiveGateway id="photosComplete" name="Photos complete?" default="Flow_complete_no">
+      <bpmn:incoming>Flow_check_complete</bpmn:incoming>
+      <bpmn:outgoing>Flow_complete_yes</bpmn:outgoing>
+      <bpmn:outgoing>Flow_complete_no</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:exclusiveGateway id="requestPossible" name="Request possible?" default="Flow_request_no">
+      <bpmn:documentation>At most two requests to the customer, and none if the AI answer was not readable (missingViews unknown).</bpmn:documentation>
+      <bpmn:incoming>Flow_complete_no</bpmn:incoming>
+      <bpmn:outgoing>Flow_request_yes</bpmn:outgoing>
+      <bpmn:outgoing>Flow_request_no</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="requestPhotos" name="Upload photos (customer)" camunda:candidateGroups="customers">
+      <bpmn:documentation>The customer uploads a photo (newPhoto); the request is a fixed text with the missing views. Counted when it starts, so a request without an answer counts too.</bpmn:documentation>
+      <bpmn:extensionElements>
+        <camunda:executionListener event="start">
+          <camunda:script scriptFormat="groovy">execution.setVariable('photoRequests', ((execution.getVariable('photoRequests') ?: 0) as Integer) + 1)</camunda:script>
+        </camunda:executionListener>
+        <camunda:inputOutput>
+          <camunda:inputParameter name="views">${missingViews}</camunda:inputParameter>
+          <camunda:inputParameter name="customerMessage">Please also take photos of: ${missingViews}. Upload them here, thank you.</camunda:inputParameter>
+        </camunda:inputOutput>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_request_yes</bpmn:incoming>
+      <bpmn:outgoing>Flow_request_add</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:scriptTask id="addPhoto" name="Add photo" scriptFormat="groovy">
+      <bpmn:documentation>Stores the uploaded photo as the next photoN and adds it to documentNames; photoReceived says whether there was one.</bpmn:documentation>
+      <bpmn:incoming>Flow_request_add</bpmn:incoming>
+      <bpmn:outgoing>Flow_add_received</bpmn:outgoing>
+      <bpmn:script>def newPhoto = execution.getVariableTyped('newPhoto')
+def received = newPhoto instanceof org.cibseven.bpm.engine.variable.value.FileValue &amp;&amp; (newPhoto.getValue()?.available() ?: 0) &gt; 0
+execution.setVariable('photoReceived', received)
+execution.removeVariable('newPhoto')
+if (received) {
+  def n = ((execution.getVariable('photoCount') ?: 0) as Integer) + 1
+  def name = 'photo' + n
+  execution.setVariable(name, newPhoto)
+  execution.setVariable('photoCount', n)
+  execution.setVariable('documentNames', execution.getVariable('documentNames').toString() + ',' + name)
+}</bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:exclusiveGateway id="photoReceived" name="Photo received?" default="Flow_received_no">
+      <bpmn:documentation>Without a photo there is no further request: on to the recommendation, as after the deadline.</bpmn:documentation>
+      <bpmn:incoming>Flow_add_received</bpmn:incoming>
+      <bpmn:outgoing>Flow_received_yes</bpmn:outgoing>
+      <bpmn:outgoing>Flow_received_no</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:boundaryEvent id="noPhotosWithin7Days" name="No photos within 7 days" attachedToRef="requestPhotos">
+      <bpmn:outgoing>Flow_deadline_withoutPhotos</bpmn:outgoing>
+      <bpmn:timerEventDefinition id="TimerEventDefinition_noPhotosWithin7Days">
+        <bpmn:timeDuration xsi:type="bpmn:tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">P7D</bpmn:timeDuration>
+      </bpmn:timerEventDefinition>
+    </bpmn:boundaryEvent>
+    <bpmn:exclusiveGateway id="withoutPhotos">
+      <bpmn:incoming>Flow_request_no</bpmn:incoming>
+      <bpmn:incoming>Flow_deadline_withoutPhotos</bpmn:incoming>
+      <bpmn:incoming>Flow_received_no</bpmn:incoming>
+      <bpmn:outgoing>Flow_withoutPhotos_recommendation</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:exclusiveGateway id="beforeRecommendation">
+      <bpmn:incoming>Flow_complete_yes</bpmn:incoming>
+      <bpmn:incoming>Flow_withoutPhotos_recommendation</bpmn:incoming>
+      <bpmn:outgoing>Flow_to_recommendation</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:businessRuleTask id="determineRecommendation" name="Recommend by rules" camunda:decisionRef="claim-recommendation">
+      <bpmn:documentation>Decision table claim-recommendation instead of the agent: proposal and recommendation from missingViews and forensicsFlagged.</bpmn:documentation>
+      <bpmn:extensionElements>
+        <camunda:inputOutput>
+          <camunda:outputParameter name="proposal">${decisionResult.getSingleResult().getEntry('proposal')}</camunda:outputParameter>
+          <camunda:outputParameter name="recommendation">${decisionResult.getSingleResult().getEntry('recommendation')}</camunda:outputParameter>
+        </camunda:inputOutput>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_to_recommendation</bpmn:incoming>
+      <bpmn:outgoing>Flow_recommendation_decide</bpmn:outgoing>
+    </bpmn:businessRuleTask>
+    <bpmn:userTask id="decideCase" name="Decide claim" camunda:candidateGroups="handlers">
+      <bpmn:documentation>The claims handler decides with the recommendation of the rules, the photo finding of the AI and the forensics finding.</bpmn:documentation>
+      <bpmn:extensionElements>
+        <camunda:formData>
+          <camunda:formField id="recommendation" label="Recommendation of the rules" type="string">
+            <camunda:validation>
+              <camunda:constraint name="readonly" />
+            </camunda:validation>
+          </camunda:formField>
+          <camunda:formField id="licensePlate" label="License plate (read by the AI)" type="string">
+            <camunda:validation>
+              <camunda:constraint name="readonly" />
+            </camunda:validation>
+          </camunda:formField>
+          <camunda:formField id="photoFinding" label="Photo finding" type="string">
+            <camunda:validation>
+              <camunda:constraint name="readonly" />
+            </camunda:validation>
+          </camunda:formField>
+          <camunda:formField id="forensicsFinding" label="Forensics finding" type="string">
+            <camunda:validation>
+              <camunda:constraint name="readonly" />
+            </camunda:validation>
+          </camunda:formField>
+          <camunda:formField id="decision" label="Decision" type="enum">
+            <camunda:value id="settle" name="settle" />
+            <camunda:value id="review" name="review" />
+          </camunda:formField>
+          <camunda:formField id="justification" label="Justification" type="string" />
+        </camunda:formData>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_recommendation_decide</bpmn:incoming>
+      <bpmn:outgoing>Flow_decide_note</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:scriptTask id="writeFileNote" name="Write file note" scriptFormat="groovy">
+      <bpmn:documentation>A fixed text block instead of the agent's summary.</bpmn:documentation>
+      <bpmn:incoming>Flow_decide_note</bpmn:incoming>
+      <bpmn:outgoing>Flow_note_write</bpmn:outgoing>
+      <bpmn:script>def result = execution.getVariable('decision') == 'settle' ? 'released for settlement' : 'handed over for review'
+def text = 'Claim ' + execution.getVariable('claimNumber') + ' ' + result + '. ' +
+  'Photo requests to the customer: ' + (execution.getVariable('photoRequests') ?: 0) + '. ' +
+  'Recommendation of the rules: ' + execution.getVariable('recommendation') + ' ' +
+  'Justification of the claims handler: ' + (execution.getVariable('justification') ?: 'none')
+execution.setVariable('fileNote', text.take(1000))</bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:serviceTask id="writeCustomerLetter" name="Write letter to customer" camunda:asyncBefore="true">
+      <bpmn:documentation>The same step as with the agent: the AI writes the letter from the case data and the decision, never from internal findings.</bpmn:documentation>
+      <bpmn:extensionElements>
+        <camunda:failedJobRetryTimeCycle>R2/PT5S</camunda:failedJobRetryTimeCycle>
+        <camunda:connector>
+          <camunda:inputOutput>
+            <camunda:inputParameter name="agentName">Customer letter</camunda:inputParameter>
+            <camunda:inputParameter name="message">
+              <camunda:script scriptFormat="groovy">def caseData = [:]
+try { caseData = new groovy.json.JsonSlurper().parseText((execution.getVariable('caseData') ?: '{}').toString()) } catch (Exception e) { caseData = [:] }
+def settled = execution.getVariable('decision') == 'settle'
+['Customer name: ' + (caseData.policyHolder ?: 'unknown'),
+ 'Claim number: ' + execution.getVariable('claimNumber'),
+ 'Date of damage: ' + (caseData.damageDate ?: 'unknown'),
+ 'Vehicle: ' + (caseData.vehicle ?: 'unknown'),
+ "Customer's description: " + (execution.getVariable('description') ?: ''),
+ 'Decision: ' + (settled ? 'Settlement. The insurance covers the damage.' : 'Further review. The damage will be examined more closely before any settlement.')
+].join('\n').toString()</camunda:script>
+            </camunda:inputParameter>
+            <camunda:inputParameter name="instruction">You write a short letter from a motor insurance company to the customer about the claim they reported.
+- English, polite and factual, without Markdown, at most 600 characters.
+- Start with "Dear", the customer's full name and a comma.
+- State the claim number and refer briefly to the customer's description (half a sentence).
+- For settlement: the insurance covers the damage and will be in touch about the next steps. Do not mention amounts or deadlines.
+- For further review: the damage is being examined more closely, and the insurance will be in touch afterwards. Give no reason and write nothing about covering, settling or paying.
+- Never mention internal checks or findings: no image forensics, no editing of photos, no suspicion, no license plate, no AI.
+- Close with "Kind regards" and, on the next line, "Your Motor Insurance".
+- Do not invent anything that is not in the details given.
+Answer only with the text of the letter.</camunda:inputParameter>
+            <camunda:inputParameter name="instructionMode">replace</camunda:inputParameter>
+            <camunda:outputParameter name="customerLetterDraft">${output}</camunda:outputParameter>
+          </camunda:inputOutput>
+          <camunda:connectorId>cibseven-ai-agent</camunda:connectorId>
+        </camunda:connector>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_note_write</bpmn:incoming>
+      <bpmn:outgoing>Flow_write_check</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:scriptTask id="checkCustomerLetter" name="Check letter" scriptFormat="groovy">
+      <bpmn:documentation>The same rule as "Check letter" with the agent, the same script: the AI letter is kept only if it names no internal finding, no AI, no amount and, for a review, promises nothing; otherwise the standard letter is used.</bpmn:documentation>
+      <bpmn:incoming>Flow_write_check</bpmn:incoming>
+      <bpmn:outgoing>Flow_check_decision</bpmn:outgoing>
+      <bpmn:script>def draft = (execution.getVariable('customerLetterDraft') ?: '').toString().trim()
+def caseData = [:]
+try { caseData = new groovy.json.JsonSlurper().parseText((execution.getVariable('caseData') ?: '{}').toString()) } catch (Exception e) { caseData = [:] }
+def name = (caseData.policyHolder ?: '').toString().trim()
+def nr = (execution.getVariable('claimNumber') ?: '').toString()
+def settled = execution.getVariable('decision') == 'settle'
+// Words and patterns, no check of the meaning: when in doubt, the standard letter. Each list is joined into one
+// regular expression. Internal findings, in any letter, ignoring case:
+def internalFindings = [
+  // image forensics and editing of photos
+  /forensic/, /traces? of (\w+ )?(editing|manipulation)/, /(subsequent|later) (editing|manipulation)/, /editing traces/,
+  /(subsequently|later|digitally) (edited|modified)/, /(image|photo) editing/, /(edited|modified|doctored|retouched) (photo|image|picture)/,
+  /(photo|image|picture)s? (was |were |is |are |has been |have been )?(subsequently |later )?(edited|modified|doctored|retouched)/,
+  /photomontage/, /photoshop/, /manipul/, /tamper/, /\baltered\b/,
+  // doubts about the photos or the claim
+  /irregular/, /discrepan/, /inconsisten/, /authentic/, /fraud/, /suspic/, /suspect/, /fake/, /forged/, /forgery/, /falsif/,
+  /counterfeit/,
+  // the license plate
+  /\bplates?\b/, /registration (number|mark)/,
+  // AI ("AI" in capitals only, so that a name such as Ai does not count)
+  /language model/, /artificial intelligence/, /machine learning/, /(?-i:\bAI\b)/, /\bA\.I\./,
+  // generated or rendered pictures, the expert assessment
+  /generated/, /\brender(s|ed|ing|ings)?\b/, /expert (assessment|report|opinion)/]
+// Amounts, in any letter. Currency codes in capitals only, so that a name such as Aud does not count
+def currencyCodes = ['EUR', 'USD', 'GBP', 'CHF', 'JPY', 'CNY', 'CAD', 'AUD', 'NZD', 'SEK', 'NOK', 'DKK', 'PLN', 'CZK', 'HUF', 'INR', 'ZAR']
+def currencyWords = ['euros?', 'dollars?', 'pounds?', 'francs?', 'cents?', 'yen', 'kronor', 'kroner', 'zloty']
+def amounts = [
+  /\p{Sc}/,                                                           // a currency symbol: €, $, £ …
+  /\b(${currencyCodes.join('|')})\b/,
+  /(?i:\b(${currencyWords.join('|')})\b)/,
+  /(?&lt;![\d.,])\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?(?![\d.,]*\d)/,   // thousand separators: 1,250 or 1.250,00 (not 17.11.2026)
+  /(?&lt;![\d.,])\d+[.,]\d{2}(?![.,]?\d)/,                              // two decimals: 900.00
+  /\d[.,][-–]/]                                                       // a dash for the decimals: 1250,-
+// Promises, only while the case goes to review, ignoring case
+def promises = [/\bcover(s|ed|ing|age)?\b/, /\bsettl(e|es|ed|ing|ement|ements)\b/, /\bpa(y|id)/, /reimburs/, /refund/, /\btransfer/,
+  /compensat/, /\bapprov/, /\baccept/, /\bgrant/, /indemni/, /\bcare of\b/, /\bin principle\b/, /\bcosts?\b/, /\bexpenses?\b/]
+def internal = ~('(?i)' + internalFindings.join('|'))
+def amount = ~(amounts.join('|'))
+def promise = ~('(?i)' + promises.join('|'))
+// A letter to this customer about this claim: salutation and claim number
+boolean letter = draft.startsWith('Dear ') &amp;&amp; nr &amp;&amp; draft.contains(nr)
+boolean byAi = draft &amp;&amp; draft.length() &lt;= 1500 &amp;&amp; letter &amp;&amp; !(draft =~ internal) &amp;&amp; !(draft =~ amount) &amp;&amp; (settled || !(draft =~ promise))
+String text
+if (byAi) {
+  text = draft + '\n\nThis letter was written with the support of AI.'
+} else {
+  text = ((name ? 'Dear ' + name : 'Dear customer') + ',\n\nthank you for reporting claim ' + nr + '. '
+    + (settled ? 'We will cover the damage and will be in touch shortly with the next steps.'
+               : 'We are examining your claim more closely and will be in touch as soon as the review is complete.')
+    + '\n\nKind regards\nYour Motor Insurance').toString()
+}
+execution.setVariable('customerLetter', text)
+execution.setVariable('customerLetterByAi', byAi)
+execution.removeVariable('customerLetterDraft')</bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:exclusiveGateway id="decisionGateway" name="Decision?" default="Flow_review">
+      <bpmn:incoming>Flow_check_decision</bpmn:incoming>
+      <bpmn:outgoing>Flow_settle</bpmn:outgoing>
+      <bpmn:outgoing>Flow_review</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="releasedForSettlement" name="Released for settlement">
+      <bpmn:incoming>Flow_settle</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="handedOverForReview" name="Handed over for review">
+      <bpmn:incoming>Flow_review</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="Flow_start_check" sourceRef="claimReported" targetRef="beforeCheck" />
+    <bpmn:sequenceFlow id="Flow_to_check" sourceRef="beforeCheck" targetRef="checkPhotos" />
+    <bpmn:sequenceFlow id="Flow_check_complete" sourceRef="checkPhotos" targetRef="photosComplete" />
+    <bpmn:sequenceFlow id="Flow_complete_yes" name="yes" sourceRef="photosComplete" targetRef="beforeRecommendation">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">${missingViews == ''}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_complete_no" name="no" sourceRef="photosComplete" targetRef="requestPossible" />
+    <bpmn:sequenceFlow id="Flow_request_yes" name="yes" sourceRef="requestPossible" targetRef="requestPhotos">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">${missingViews != 'unknown' &amp;&amp; photoRequests &lt; 2}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_request_no" name="no" sourceRef="requestPossible" targetRef="withoutPhotos" />
+    <bpmn:sequenceFlow id="Flow_request_add" sourceRef="requestPhotos" targetRef="addPhoto" />
+    <bpmn:sequenceFlow id="Flow_add_received" sourceRef="addPhoto" targetRef="photoReceived" />
+    <bpmn:sequenceFlow id="Flow_received_yes" name="yes" sourceRef="photoReceived" targetRef="beforeCheck">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">${photoReceived}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_received_no" name="no" sourceRef="photoReceived" targetRef="withoutPhotos" />
+    <bpmn:sequenceFlow id="Flow_deadline_withoutPhotos" sourceRef="noPhotosWithin7Days" targetRef="withoutPhotos" />
+    <bpmn:sequenceFlow id="Flow_withoutPhotos_recommendation" sourceRef="withoutPhotos" targetRef="beforeRecommendation" />
+    <bpmn:sequenceFlow id="Flow_to_recommendation" sourceRef="beforeRecommendation" targetRef="determineRecommendation" />
+    <bpmn:sequenceFlow id="Flow_recommendation_decide" sourceRef="determineRecommendation" targetRef="decideCase" />
+    <bpmn:sequenceFlow id="Flow_decide_note" sourceRef="decideCase" targetRef="writeFileNote" />
+    <bpmn:sequenceFlow id="Flow_note_write" sourceRef="writeFileNote" targetRef="writeCustomerLetter" />
+    <bpmn:sequenceFlow id="Flow_write_check" sourceRef="writeCustomerLetter" targetRef="checkCustomerLetter" />
+    <bpmn:sequenceFlow id="Flow_check_decision" sourceRef="checkCustomerLetter" targetRef="decisionGateway" />
+    <bpmn:sequenceFlow id="Flow_settle" name="settle" sourceRef="decisionGateway" targetRef="releasedForSettlement">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">${decision == 'settle'}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_review" name="review" sourceRef="decisionGateway" targetRef="handedOverForReview" />
+    <bpmn:textAnnotation id="TextAnnotation_start">
+      <bpmn:text>claimNumber
+description
+caseData
+claimReport (PDF)
+photo1 … photoN
+photoCount
+documentNames
+photoRequests (initial value 0)</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:association id="Association_start" associationDirection="None" sourceRef="claimReported" targetRef="TextAnnotation_start" />
+    <bpmn:textAnnotation id="TextAnnotation_checkPhotos">
+      <bpmn:text>missingViews
+licensePlate
+photoFinding
+forensicsFinding
+forensicsFlagged
+damageBoxes</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:association id="Association_checkPhotos" associationDirection="None" sourceRef="checkPhotos" targetRef="TextAnnotation_checkPhotos" />
+    <bpmn:textAnnotation id="TextAnnotation_request">
+      <bpmn:text>photoRequests
+newPhoto (customer, temporary)</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:association id="Association_request" associationDirection="None" sourceRef="requestPhotos" targetRef="TextAnnotation_request" />
+    <bpmn:textAnnotation id="TextAnnotation_add">
+      <bpmn:text>photoReceived
+photo&lt;n&gt;
+photoCount
+documentNames
+newPhoto (removed)</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:association id="Association_add" associationDirection="None" sourceRef="addPhoto" targetRef="TextAnnotation_add" />
+    <bpmn:textAnnotation id="TextAnnotation_recommendation">
+      <bpmn:text>proposal
+recommendation</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:association id="Association_recommendation" associationDirection="None" sourceRef="determineRecommendation" targetRef="TextAnnotation_recommendation" />
+    <bpmn:textAnnotation id="TextAnnotation_fileNote">
+      <bpmn:text>fileNote</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:association id="Association_fileNote" associationDirection="None" sourceRef="writeFileNote" targetRef="TextAnnotation_fileNote" />
+    <bpmn:textAnnotation id="TextAnnotation_writeLetter">
+      <bpmn:text>customerLetterDraft (temporary)</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:association id="Association_writeLetter" associationDirection="None" sourceRef="writeCustomerLetter" targetRef="TextAnnotation_writeLetter" />
+    <bpmn:textAnnotation id="TextAnnotation_checkLetter">
+      <bpmn:text>customerLetter
+customerLetterByAi
+customerLetterDraft (removed)</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:association id="Association_checkLetter" associationDirection="None" sourceRef="checkCustomerLetter" targetRef="TextAnnotation_checkLetter" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_claimHandlingWithoutAgent">
+    <bpmndi:BPMNPlane id="BPMNPlane_claimHandlingWithoutAgent" bpmnElement="claim-handling-without-agent">
+      <bpmndi:BPMNShape id="Shape_claimReported" bpmnElement="claimReported">
+        <dc:Bounds x="172" y="282" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="154" y="258" width="73" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_beforeCheck" bpmnElement="beforeCheck" isMarkerVisible="true">
+        <dc:Bounds x="255" y="275" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_checkPhotos" bpmnElement="checkPhotos" isExpanded="false">
+        <dc:Bounds x="360" y="260" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_photosComplete" bpmnElement="photosComplete" isMarkerVisible="true">
+        <dc:Bounds x="545" y="275" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="526" y="332" width="88" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_requestPossible" bpmnElement="requestPossible" isMarkerVisible="true">
+        <dc:Bounds x="545" y="135" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="540" y="94" width="60" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_requestPhotos" bpmnElement="requestPhotos">
+        <dc:Bounds x="390" y="120" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_addPhoto" bpmnElement="addPhoto">
+        <dc:Bounds x="230" y="120" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_photoReceived" bpmnElement="photoReceived" isMarkerVisible="true">
+        <dc:Bounds x="135" y="135" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="120" y="112" width="80" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_withoutPhotos" bpmnElement="withoutPhotos" isMarkerVisible="true">
+        <dc:Bounds x="685" y="45" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_beforeRecommendation" bpmnElement="beforeRecommendation" isMarkerVisible="true">
+        <dc:Bounds x="785" y="275" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_determineRecommendation" bpmnElement="determineRecommendation">
+        <dc:Bounds x="890" y="260" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_decideCase" bpmnElement="decideCase">
+        <dc:Bounds x="1040" y="260" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_writeFileNote" bpmnElement="writeFileNote">
+        <dc:Bounds x="1190" y="260" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_writeCustomerLetter" bpmnElement="writeCustomerLetter">
+        <dc:Bounds x="1340" y="260" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_checkCustomerLetter" bpmnElement="checkCustomerLetter">
+        <dc:Bounds x="1490" y="260" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_decisionGateway" bpmnElement="decisionGateway" isMarkerVisible="true">
+        <dc:Bounds x="1645" y="275" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1646" y="252" width="49" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_releasedForSettlement" bpmnElement="releasedForSettlement">
+        <dc:Bounds x="1752" y="282" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1725" y="325" width="90" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_handedOverForReview" bpmnElement="handedOverForReview">
+        <dc:Bounds x="1752" y="402" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1725" y="445" width="90" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_noPhotosWithin7Days" bpmnElement="noPhotosWithin7Days">
+        <dc:Bounds x="442" y="102" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="468" y="76" width="118" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_start" bpmnElement="TextAnnotation_start" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
+        <dc:Bounds x="120" y="390" width="200" height="120" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_checkPhotos" bpmnElement="TextAnnotation_checkPhotos" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
+        <dc:Bounds x="345" y="390" width="130" height="92" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_request" bpmnElement="TextAnnotation_request" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
+        <dc:Bounds x="275" y="14" width="210" height="44" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_add" bpmnElement="TextAnnotation_add" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
+        <dc:Bounds x="110" y="0" width="150" height="78" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_recommendation" bpmnElement="TextAnnotation_recommendation" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
+        <dc:Bounds x="880" y="390" width="120" height="44" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_fileNote" bpmnElement="TextAnnotation_fileNote" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
+        <dc:Bounds x="1180" y="390" width="120" height="30" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_writeLetter" bpmnElement="TextAnnotation_writeLetter" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
+        <dc:Bounds x="1320" y="390" width="210" height="30" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_checkLetter" bpmnElement="TextAnnotation_checkLetter" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
+        <dc:Bounds x="1470" y="176" width="220" height="58" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Edge_Flow_start_check" bpmnElement="Flow_start_check">
+        <di:waypoint x="208" y="300" />
+        <di:waypoint x="255" y="300" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_to_check" bpmnElement="Flow_to_check">
+        <di:waypoint x="305" y="300" />
+        <di:waypoint x="360" y="300" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_check_complete" bpmnElement="Flow_check_complete">
+        <di:waypoint x="460" y="300" />
+        <di:waypoint x="545" y="300" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_complete_yes" bpmnElement="Flow_complete_yes">
+        <di:waypoint x="595" y="300" />
+        <di:waypoint x="785" y="300" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="681" y="282" width="18" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_complete_no" bpmnElement="Flow_complete_no">
+        <di:waypoint x="570" y="275" />
+        <di:waypoint x="570" y="185" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="578" y="223" width="13" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_request_yes" bpmnElement="Flow_request_yes">
+        <di:waypoint x="545" y="160" />
+        <di:waypoint x="490" y="160" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="509" y="142" width="18" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_request_no" bpmnElement="Flow_request_no">
+        <di:waypoint x="595" y="160" />
+        <di:waypoint x="710" y="160" />
+        <di:waypoint x="710" y="95" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="633" y="142" width="13" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_request_add" bpmnElement="Flow_request_add">
+        <di:waypoint x="390" y="160" />
+        <di:waypoint x="330" y="160" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_add_received" bpmnElement="Flow_add_received">
+        <di:waypoint x="230" y="160" />
+        <di:waypoint x="185" y="160" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_received_yes" bpmnElement="Flow_received_yes">
+        <di:waypoint x="160" y="185" />
+        <di:waypoint x="160" y="240" />
+        <di:waypoint x="280" y="240" />
+        <di:waypoint x="280" y="275" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="166" y="203" width="18" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_received_no" bpmnElement="Flow_received_no">
+        <di:waypoint x="135" y="160" />
+        <di:waypoint x="90" y="160" />
+        <di:waypoint x="90" y="-20" />
+        <di:waypoint x="710" y="-20" />
+        <di:waypoint x="710" y="45" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="100" y="142" width="13" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_deadline_withoutPhotos" bpmnElement="Flow_deadline_withoutPhotos">
+        <di:waypoint x="460" y="102" />
+        <di:waypoint x="460" y="70" />
+        <di:waypoint x="685" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_withoutPhotos_recommendation" bpmnElement="Flow_withoutPhotos_recommendation">
+        <di:waypoint x="735" y="70" />
+        <di:waypoint x="810" y="70" />
+        <di:waypoint x="810" y="275" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_to_recommendation" bpmnElement="Flow_to_recommendation">
+        <di:waypoint x="835" y="300" />
+        <di:waypoint x="890" y="300" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_recommendation_decide" bpmnElement="Flow_recommendation_decide">
+        <di:waypoint x="990" y="300" />
+        <di:waypoint x="1040" y="300" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_decide_note" bpmnElement="Flow_decide_note">
+        <di:waypoint x="1140" y="300" />
+        <di:waypoint x="1190" y="300" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_note_write" bpmnElement="Flow_note_write">
+        <di:waypoint x="1290" y="300" />
+        <di:waypoint x="1340" y="300" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_write_check" bpmnElement="Flow_write_check">
+        <di:waypoint x="1440" y="300" />
+        <di:waypoint x="1490" y="300" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_check_decision" bpmnElement="Flow_check_decision">
+        <di:waypoint x="1590" y="300" />
+        <di:waypoint x="1645" y="300" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_settle" bpmnElement="Flow_settle">
+        <di:waypoint x="1695" y="300" />
+        <di:waypoint x="1752" y="300" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1708" y="282" width="31" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_review" bpmnElement="Flow_review">
+        <di:waypoint x="1670" y="325" />
+        <di:waypoint x="1670" y="420" />
+        <di:waypoint x="1752" y="420" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1694" y="402" width="35" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Association_start" bpmnElement="Association_start">
+        <di:waypoint x="190" y="318" />
+        <di:waypoint x="190" y="390" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Association_checkPhotos" bpmnElement="Association_checkPhotos">
+        <di:waypoint x="410" y="340" />
+        <di:waypoint x="410" y="390" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Association_request" bpmnElement="Association_request">
+        <di:waypoint x="410" y="120" />
+        <di:waypoint x="410" y="58" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Association_add" bpmnElement="Association_add">
+        <di:waypoint x="250" y="120" />
+        <di:waypoint x="250" y="78" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Association_recommendation" bpmnElement="Association_recommendation">
+        <di:waypoint x="940" y="340" />
+        <di:waypoint x="940" y="390" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Association_fileNote" bpmnElement="Association_fileNote">
+        <di:waypoint x="1240" y="340" />
+        <di:waypoint x="1240" y="390" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Association_writeLetter" bpmnElement="Association_writeLetter">
+        <di:waypoint x="1390" y="340" />
+        <di:waypoint x="1390" y="390" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Association_checkLetter" bpmnElement="Association_checkLetter">
+        <di:waypoint x="1540" y="260" />
+        <di:waypoint x="1540" y="234" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_checkPhotos">
+    <bpmndi:BPMNPlane id="BPMNPlane_checkPhotos" bpmnElement="checkPhotos">
+      <bpmndi:BPMNShape id="Shape_photosToCheck" bpmnElement="photosToCheck">
+        <dc:Bounds x="152" y="182" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="130" y="225" width="81" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_checkViews" bpmnElement="checkViews">
+        <dc:Bounds x="240" y="160" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_readAnswer" bpmnElement="readAnswer">
+        <dc:Bounds x="400" y="160" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_markDamage" bpmnElement="markDamage">
+        <dc:Bounds x="560" y="160" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_storeBoxes" bpmnElement="storeBoxes">
+        <dc:Bounds x="720" y="160" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_imageForensics" bpmnElement="imageForensics">
+        <dc:Bounds x="880" y="160" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_photosChecked" bpmnElement="photosChecked">
+        <dc:Bounds x="1042" y="182" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1021" y="225" width="78" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_mark" bpmnElement="TextAnnotation_mark" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
+        <dc:Bounds x="530" y="60" width="180" height="30" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_boxes" bpmnElement="TextAnnotation_boxes" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
+        <dc:Bounds x="690" y="300" width="270" height="30" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_views" bpmnElement="TextAnnotation_views" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
+        <dc:Bounds x="230" y="60" width="160" height="30" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_read" bpmnElement="TextAnnotation_read" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
+        <dc:Bounds x="390" y="300" width="190" height="72" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_forensics" bpmnElement="TextAnnotation_forensics" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
+        <dc:Bounds x="880" y="46" width="130" height="44" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Edge_Flow_start_views" bpmnElement="Flow_start_views">
+        <di:waypoint x="188" y="200" />
+        <di:waypoint x="240" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_views_read" bpmnElement="Flow_views_read">
+        <di:waypoint x="340" y="200" />
+        <di:waypoint x="400" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_read_mark" bpmnElement="Flow_read_mark">
+        <di:waypoint x="500" y="200" />
+        <di:waypoint x="560" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_mark_boxes" bpmnElement="Flow_mark_boxes">
+        <di:waypoint x="660" y="200" />
+        <di:waypoint x="720" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_boxes_forensics" bpmnElement="Flow_boxes_forensics">
+        <di:waypoint x="820" y="200" />
+        <di:waypoint x="880" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_forensics_end" bpmnElement="Flow_forensics_end">
+        <di:waypoint x="980" y="200" />
+        <di:waypoint x="1042" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Association_mark" bpmnElement="Association_mark">
+        <di:waypoint x="610" y="160" />
+        <di:waypoint x="610" y="90" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Association_boxes" bpmnElement="Association_boxes">
+        <di:waypoint x="770" y="240" />
+        <di:waypoint x="770" y="300" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Association_views" bpmnElement="Association_views">
+        <di:waypoint x="290" y="160" />
+        <di:waypoint x="290" y="90" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Association_read" bpmnElement="Association_read">
+        <di:waypoint x="450" y="240" />
+        <di:waypoint x="450" y="300" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Association_forensics" bpmnElement="Association_forensics">
+        <di:waypoint x="930" y="160" />
+        <di:waypoint x="930" y="90" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

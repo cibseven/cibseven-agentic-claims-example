@@ -1,0 +1,285 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <!-- Spring Boot 4.1.2 is the version CIB seven 3.0.0 is built and released with (cibseven-parent, version.spring-boot). -->
+  <parent>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-parent</artifactId>
+    <version>4.1.2</version>
+    <relativePath/>
+  </parent>
+
+  <groupId>org.cibseven.example</groupId>
+  <artifactId>cibseven-agentic-claims-example</artifactId>
+  <version>0.1.0-SNAPSHOT</version>
+  <name>CIB seven: agentic claims example</name>
+  <description>
+    An AI agent handles a car insurance claim inside a BPMN ad hoc subprocess of CIB seven 3.0.0; a person decides.
+    Spring Boot application with the embedded engine and its REST API; simulations of the claims system and of an
+    image forensics service are part of the application.
+  </description>
+
+  <organization>
+    <name>CIB software GmbH</name>
+  </organization>
+  <licenses>
+    <license>
+      <name>Apache License, Version 2.0</name>
+      <url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
+    </license>
+  </licenses>
+
+  <properties>
+    <java.version>17</java.version>
+    <cibseven.version>3.0.0</cibseven.version>
+    <!-- Groovy for the script tasks, same version as CIB seven 3.0.0 (cibseven-parent, version.groovy) -->
+    <groovy.version>5.0.4</groovy.version>
+    <!-- The screens (frontend/) are built with Node.js from nodejs.org; npm checks the packages against the integrity
+         hashes in frontend/package-lock.json -->
+    <frontend-maven-plugin.version>2.0.2</frontend-maven-plugin.version>
+    <node.version>v24.22.3</node.version>
+    <skipTests>false</skipTests>
+  </properties>
+
+  <!-- All dependencies are released on Maven Central (also mirrored at https://artifacts.cibseven.org/repository/public),
+       so no additional repository is needed. Only community artifacts are used, no "-ee" versions. -->
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>org.cibseven.bpm</groupId>
+        <artifactId>cibseven-bom</artifactId>
+        <version>${cibseven.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+      <dependency>
+        <groupId>org.cibseven.connect</groupId>
+        <artifactId>cibseven-connect-bom</artifactId>
+        <version>${cibseven.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+
+  <dependencies>
+    <!-- Engine and REST API (/engine-rest), embedded -->
+    <dependency>
+      <groupId>org.cibseven.bpm.springboot</groupId>
+      <artifactId>cibseven-bpm-spring-boot-starter-rest</artifactId>
+    </dependency>
+
+    <!-- Connectors: the plugin registers camunda:connector, the HTTP connector calls the simulated systems,
+         the AI agent connector calls the language model and drives the agentic ad-hoc sub-process
+         (its engine plugin is loaded by the connect plugin). -->
+    <dependency>
+      <groupId>org.cibseven.bpm</groupId>
+      <artifactId>cibseven-engine-plugin-connect</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.cibseven.connect</groupId>
+      <artifactId>cibseven-connect-http-client</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.cibseven.connect</groupId>
+      <artifactId>cibseven-connect-ai-agent</artifactId>
+      <!-- Without retrieval (RAG): the connector also brings what its knowledge ingestor and the retrieval of documents
+           from a vector store need, about 200 MB, mostly the ONNX runtime and a local embedding model. The example
+           uses neither; photos and PDF files go to the model as attachments ("documents"), which needs none of these.
+           Remove the exclusions to use retrieval or the knowledge ingestor connector. -->
+      <exclusions>
+        <exclusion>
+          <groupId>dev.langchain4j</groupId>
+          <artifactId>langchain4j-embeddings-all-minilm-l6-v2</artifactId>
+        </exclusion>
+        <exclusion>
+          <groupId>dev.langchain4j</groupId>
+          <artifactId>langchain4j-pgvector</artifactId>
+        </exclusion>
+        <exclusion>
+          <groupId>dev.langchain4j</groupId>
+          <artifactId>langchain4j-document-parser-apache-pdfbox</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
+    <!-- Spin with JSON (as in CIB seven Run) -->
+    <dependency>
+      <groupId>org.cibseven.bpm</groupId>
+      <artifactId>cibseven-engine-plugin-spin</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.cibseven.spin</groupId>
+      <artifactId>cibseven-spin-dataformat-all</artifactId>
+    </dependency>
+    <!-- The AI agent connector writes its chat log with Jackson 2 and declares it as "provided" -->
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+    </dependency>
+
+    <!-- Script tasks and listeners in the models are written in Groovy -->
+    <dependency>
+      <groupId>org.apache.groovy</groupId>
+      <artifactId>groovy-jsr223</artifactId>
+      <version>${groovy.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.groovy</groupId>
+      <artifactId>groovy-json</artifactId>
+      <version>${groovy.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.groovy</groupId>
+      <artifactId>groovy-dateutil</artifactId>
+      <version>${groovy.version}</version>
+    </dependency>
+
+    <!-- Simulated claims system and image forensics -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-webmvc</artifactId>
+    </dependency>
+
+    <!-- Database: connection pool and transaction manager for the engine, H2 as a file database -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-jdbc</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.h2database</groupId>
+      <artifactId>h2</artifactId>
+    </dependency>
+
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <!-- target/cibseven-agentic-claims-example.jar, the same name for every version -->
+    <finalName>${project.artifactId}</finalName>
+    <resources>
+      <resource>
+        <directory>src/main/resources</directory>
+      </resource>
+      <!-- The models stay in diagrams/, deployed from the classpath at startup -->
+      <resource>
+        <directory>diagrams</directory>
+        <targetPath>diagrams</targetPath>
+        <includes>
+          <include>*.bpmn</include>
+          <include>*.dmn</include>
+        </includes>
+      </resource>
+      <!-- Photos and claim reports of the simulated claims system, with the description of their sources (attribution
+           of the photos of S-2026-0042, CC BY 2.0) -->
+      <resource>
+        <directory>fixtures</directory>
+        <targetPath>fixtures</targetPath>
+        <includes>
+          <include>*.jpg</include>
+          <include>*.pdf</include>
+          <include>SOURCES.md</include>
+        </includes>
+      </resource>
+      <!-- License and notice, the latter with the attribution of the photos, in the jar -->
+      <resource>
+        <directory>${project.basedir}</directory>
+        <targetPath>META-INF</targetPath>
+        <includes>
+          <include>LICENSE</include>
+          <include>NOTICE</include>
+        </includes>
+      </resource>
+    </resources>
+    <plugins>
+      <!-- Builds the screens (frontend/) into target/classes/static, which the application serves at /. Install scripts
+           of npm packages are switched off in frontend/.npmrc. -->
+      <plugin>
+        <groupId>com.github.eirslett</groupId>
+        <artifactId>frontend-maven-plugin</artifactId>
+        <version>${frontend-maven-plugin.version}</version>
+        <configuration>
+          <workingDirectory>frontend</workingDirectory>
+          <installDirectory>${project.build.directory}</installDirectory>
+          <nodeVersion>${node.version}</nodeVersion>
+        </configuration>
+        <executions>
+          <execution>
+            <id>install-node-and-npm</id>
+            <goals>
+              <goal>install-node-and-npm</goal>
+            </goals>
+          </execution>
+          <execution>
+            <id>npm-ci</id>
+            <goals>
+              <goal>npm</goal>
+            </goals>
+            <configuration>
+              <arguments>ci --no-audit --no-fund</arguments>
+            </configuration>
+          </execution>
+          <execution>
+            <id>npm-run-build</id>
+            <goals>
+              <goal>npm</goal>
+            </goals>
+            <configuration>
+              <arguments>run build</arguments>
+            </configuration>
+          </execution>
+          <execution>
+            <id>npm-test</id>
+            <goals>
+              <goal>npm</goal>
+            </goals>
+            <phase>test</phase>
+            <configuration>
+              <arguments>test</arguments>
+              <skip>${skipTests}</skip>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <!-- The integration tests run the cases against a fake language model in the test (FakeChatModel). The AI agent
+           connector reads its endpoint and key only from the environment, so the tests get them here: a free
+           loopback port, chosen per build, and a key that is not secret. -->
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>build-helper-maven-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>reserve-fake-model-port</id>
+            <goals>
+              <goal>reserve-network-port</goal>
+            </goals>
+            <configuration>
+              <portNames>
+                <portName>fake-model.port</portName>
+              </portNames>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <environmentVariables>
+            <OPENAI_BASE_URL>http://127.0.0.1:${fake-model.port}/v1</OPENAI_BASE_URL>
+            <OPENAI_API_KEY>key-of-the-fake-model-not-secret</OPENAI_API_KEY>
+            <CIBSEVEN_CONNECT_AI_AGENT_DEFAULT_MODEL>fake-model</CIBSEVEN_CONNECT_AI_AGENT_DEFAULT_MODEL>
+          </environmentVariables>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+      </plugin>
+    </plugins>
+  </build>
+</project>

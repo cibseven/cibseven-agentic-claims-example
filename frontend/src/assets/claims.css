@@ -1,0 +1,510 @@
+/* The look of the screens, the same on the application's page and in the webclient forms. One accent color, color
+   only where it means something: green = in order, amber = the AI is unsure or someone is waited for, red = does not
+   match. First the parts of a claim, then the page's own layout. */
+.claims { --ink:#152031; --muted:#6a7383; --line:#e5e8ee; --bg:#f6f7f9; --card:#fff; --accent:#0b57a4;
+  --ok:#137a4b; --ok-bg:#e7f5ed; --warn:#a85a00; --warn-bg:#fff3e2; --bad:#b3261e; --bad-bg:#fdebe9;
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); }
+.claims * { box-sizing: border-box; }
+.claims h2 { font-size: 22px; font-weight: 650; margin: 0 0 2px; letter-spacing: -0.01em; }
+.claims h3 { font-size: 14px; font-weight: 600; margin: 0 0 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.claims .k-sub { color: var(--muted); margin: 0 0 18px; }
+.claims .k-card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; margin: 0 0 14px; }
+.claims label.k-l { display: block; font-size: 13px; color: var(--muted); margin: 0 0 4px; }
+.claims input[type=text], .claims input[type=date], .claims select, .claims textarea { width: 100%; font: inherit; color: inherit;
+  border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; background: #fff; }
+.claims textarea { resize: vertical; min-height: 70px; }
+.claims .k-demo { display: inline-flex; gap: 6px; align-items: center; font-size: 12.5px; color: var(--muted);
+  border: 1px dashed #c9ced8; border-radius: 999px; padding: 4px 6px 4px 12px; margin: 0 0 14px; }
+.claims .k-seg button { font: inherit; border: 0; background: transparent; padding: 4px 10px; border-radius: 999px; cursor: pointer; color: var(--muted); }
+.claims .k-seg button.on { background: var(--ink); color: #fff; }
+.claims .k-seg a { font: inherit; text-decoration: none; color: inherit; padding: 4px 12px; border-radius: 999px; }
+.claims .k-seg a.on { background: var(--ink); color: #fff; }
+.claims .k-seg { display: inline-flex; background: var(--bg); border: 1px solid var(--line); border-radius: 999px; padding: 3px; font-size: 13px; }
+.claims .k-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.claims .k-chip { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 4px 11px; font-size: 13.5px; background: var(--bg); }
+.claims .k-chip.ok { background: var(--ok-bg); color: var(--ok); } .claims .k-chip.warn { background: var(--warn-bg); color: var(--warn); }
+.claims .k-chip.bad { background: var(--bad-bg); color: var(--bad); }
+.claims .k-chip b { font-weight: 650; }
+.claims .k-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.claims .k-photo { position: relative; border-radius: 10px; overflow: hidden; background: #eef0f3; line-height: 0; cursor: zoom-in; }
+.claims .k-photo img { width: 100%; height: auto; display: block; }
+.claims .k-box { position: absolute; border: 2.5px solid var(--ok); border-radius: 4px; box-shadow: 0 0 0 1px rgba(255,255,255,.6); }
+.claims .k-box.unsure { border-color: #f0a020; border-style: dashed; }
+.claims .k-box span { position: absolute; left: 0; top: 0; font: 600 11px/18px system-ui; padding: 0 5px; border-radius: 4px;
+  background: var(--ok); color: #fff; white-space: nowrap; }
+.claims .k-box.unsure span { background: #f0a020; }
+.claims .k-cap { font-size: 12.5px; color: var(--muted); margin-top: 6px; line-height: 1.4; }
+.claims .k-legend { display: flex; gap: 14px; font-size: 12.5px; color: var(--muted); margin-top: 8px; }
+.claims .k-legend i { display: inline-block; width: 14px; height: 10px; border: 2px solid var(--ok); border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.claims .k-legend i.u { border-color: #f0a020; border-style: dashed; }
+.claims .k-reco { border-left: 4px solid var(--accent); background: #f2f6fb; border-radius: 0 12px 12px 0; padding: 12px 16px; margin: 0 0 14px; }
+.claims .k-reco .k-lead { font-weight: 650; font-size: 17px; }
+.claims .k-reco p { margin: 4px 0 0; color: #2c3a4f; }
+.claims .k-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 0 12px; }
+.claims .k-opt { position: relative; text-align: left; font: inherit; border: 1.5px solid var(--line); background: #fff; border-radius: 12px; padding: 14px 16px; cursor: pointer; }
+.claims .k-opt b { display: block; font-size: 16px; } .claims .k-opt small { color: var(--muted); }
+.claims .k-opt.on { border-color: var(--accent); box-shadow: 0 0 0 3px #dbe7f5; }
+.claims .k-opt .k-tag { position: absolute; top: -10px; right: 12px; font-size: 11.5px; background: var(--accent); color: #fff; border-radius: 999px; padding: 1px 9px; }
+.claims .k-opt:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.claims .k-decide { container: decide / inline-size; }
+@container decide (max-width: 480px) { .claims .k-opts { grid-template-columns: minmax(0, 1fr); } }
+/* the decision's three findings as blocks (side by side where there is room), the photos small under them */
+.claims .k-evid { display: grid; gap: 10px; margin: 0 0 16px; }
+.claims .k-fblocks { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 10px; }
+.claims .k-fb { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
+.claims .k-fb-l { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); }
+.claims .k-fb-l b { color: var(--ink); }
+.claims .k-fb .k-chip { font-size: 12.5px; padding: 3px 10px; border-radius: 10px; align-items: flex-start; }
+.claims .k-fb .k-chip .k-glyph { margin-top: 2px; }
+.claims .k-fb .k-hint { margin: 0; }
+.claims .k-views { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: 13.5px; }
+.claims .k-views li { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
+.claims .k-views li.ok .k-glyph { color: var(--ok); }
+.claims .k-views li.missing { color: var(--warn); }
+.claims .k-views li.pending { color: var(--muted); }
+.claims .k-views em { font-style: normal; font-size: 11px; font-weight: 600; padding: 0 7px; border-radius: 999px; background: var(--ok-bg); color: var(--ok); }
+.claims .k-views li.missing em { background: var(--warn-bg); color: var(--warn); }
+/* a license plate as it looks on the car: the blue band at the left, black frame */
+.claims .k-plate { display: inline-block; padding: 1px 10px 1px 18px; border: 2px solid #1b1b1b; border-radius: 4px; color: #111;
+  font: 700 17px/1.3 "DIN Alternate", "Arial Narrow", Arial, sans-serif; letter-spacing: .04em; white-space: nowrap;
+  background: linear-gradient(90deg, #1e3a8a 0 10px, #fff 10px); }
+.claims .k-thumbs { display: flex; flex-wrap: wrap; gap: 10px; }
+.claims .k-thumbs .k-thumb { width: 112px; aspect-ratio: 8 / 5; border: 1px solid var(--line); border-radius: 8px; }
+.claims .k-thumbs .k-thumb img, .claims .k-thumbs .k-thumb .k-skel { width: 100%; height: 100%; object-fit: cover; aspect-ratio: auto; }
+.claims .k-thumbs .k-box, .claims .k-thumbs .k-flags { display: none; }
+.claims .k-thumb-m { position: absolute; top: 4px; left: 4px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: var(--bad); color: #fff; line-height: 0; }
+.claims .k-thumb-m .k-glyph { width: 12px; height: 12px; vertical-align: 0; }
+.claims .k-zoom .k-thumb-m { display: none; }
+.claims .k-hint { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+.claims .k-err { color: var(--bad); font-size: 13.5px; margin: 8px 0 0; }
+/* an error line waiting for its text (a live region) takes no room */
+.claims .k-err:empty { margin: 0; }
+/* an action that is a button, drawn as a link as before */
+.claims .k-link { font: inherit; color: var(--accent); background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
+.claims .k-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+.claims .k-link:disabled { opacity: .45; cursor: default; }
+.claims details.k-more { margin-top: 10px; } .claims details.k-more > summary { cursor: pointer; color: var(--accent); font-size: 13.5px; }
+.claims .k-tool { font-size: 12px; border: 1px solid var(--line); border-radius: 6px; padding: 0 7px; color: var(--muted); }
+.claims .k-why { color: #3b475a; }
+.claims .k-now { display: flex; gap: 12px; align-items: center; font-size: 18px; font-weight: 600; }
+.claims .k-now small { display: block; font-size: 13px; font-weight: 400; color: var(--muted); }
+.claims .k-ring { width: 22px; height: 22px; border-radius: 50%; border: 3px solid #d6e2f0; border-top-color: var(--accent); animation: kspin 1s linear infinite; flex: none; }
+.claims .k-dot { width: 22px; height: 22px; border-radius: 50%; flex: none; background: var(--ok); }
+.claims .k-dot.warn { background: #f0a020; }
+@keyframes kspin { to { transform: rotate(360deg); } }
+/* the "now" line: "Now" and the sentence; while the AI works, dots that move, who works and for how long */
+.claims .k-now-l { display: block; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.claims .k-now-t { display: block; font-size: 17px; font-weight: 600; line-height: 1.35; }
+.claims .k-now-since { font-variant-numeric: tabular-nums; }
+.claims .cv-now .k-now { padding: 11px 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); }
+.claims .cv-now .k-now.run { background: #f2f6fb; border-color: #d6e2f0; }
+.claims .cv-now .k-now.warn { background: var(--warn-bg); border-color: #f0d9a8; }
+.claims .cv-now .k-now.ok { background: var(--ok-bg); border-color: #b9e0c9; }
+.claims .cv-now .k-now.bad { background: var(--bad-bg); border-color: #f2c4bf; }
+.claims .k-dots { display: inline-block; margin-left: 1px; letter-spacing: 1px; }
+.claims .k-dots i { font-style: normal; opacity: .2; animation: kdot 1.4s ease-in-out infinite; }
+.claims .k-dots i:nth-child(2) { animation-delay: .2s; } .claims .k-dots i:nth-child(3) { animation-delay: .4s; }
+@keyframes kdot { 0%, 80%, 100% { opacity: .2; } 40% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .claims .k-ring, .claims .k-dots i { animation: none; } .claims .k-dots i { opacity: 1; } }
+/* the five stages, one row everywhere (the app's page and the webclient's forms): a check mark or the number, under it
+   the name and a caption; a line between the dots, green where the claim has passed */
+.claims .cv-head { container: head / inline-size; }
+.claims .k-steps { list-style: none; margin: 16px 0 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0 6px; }
+.claims .k-steps li { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; text-align: center; }
+.claims .k-steps li + li::before { content: ""; position: absolute; top: 13px; left: calc(-50% + 12px); right: calc(50% + 18px); height: 2px; background: #c9d1dc; }
+.claims .k-steps li.done + li:is(.done, .now)::before { background: var(--ok); }
+.claims .k-step-dot { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 12.5px; font-weight: 700;
+  border: 2px solid #c9d1dc; color: var(--muted); background: var(--card); }
+.claims .k-step-t { display: flex; flex-direction: column; align-items: center; min-width: 0; line-height: 1.3; }
+.claims .k-step-t b { font-size: 13.5px; font-weight: 600; }
+.claims .k-step-t small { font-size: 11.5px; line-height: 1.25; color: var(--muted); overflow-wrap: anywhere; }
+.claims .k-steps li.done .k-step-dot { background: var(--ok); border-color: var(--ok); color: #fff; }
+.claims .k-steps li.now .k-step-dot { border-color: var(--accent); color: var(--accent); background: #eef4fb; }
+.claims .k-steps li.now b { color: var(--accent); }
+.claims .k-steps li.skip .k-step-dot { border-style: dashed; }
+.claims .k-steps li.skip b, .claims .k-steps li:not([class]) b { color: var(--muted); font-weight: 500; }
+/* a narrow head (the app's control center, the webclient's control center, a small window): smaller names, the facts
+   still in one row, closer together; only a head as narrow as a phone puts them in two columns */
+@container head (max-width: 640px) {
+  .claims .k-step-t b { font-size: 13px; }
+  .claims .cv-head .cv-dl { column-gap: 18px; }
+  .claims .cv-head .cv-dl dd { font-size: 13.5px; }
+}
+@container head (max-width: 400px) {
+  .claims .cv-head .cv-dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 16px; }
+}
+.claims .k-letter { white-space: pre-wrap; background: #fbfbfa; border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; font-size: 14.5px; }
+.claims .k-pill { font-size: 12px; border-radius: 999px; padding: 1px 9px; background: var(--bg); color: var(--muted); white-space: nowrap; }
+.claims .k-pill.ok { background: var(--ok-bg); color: var(--ok); } .claims .k-pill.warn { background: var(--warn-bg); color: var(--warn); }
+.claims .k-pill.run { background: #e7eef8; color: var(--accent); } .claims .k-pill.bad { background: var(--bad-bg); color: var(--bad); }
+.claims .k-btn { font: inherit; font-weight: 600; border: 0; border-radius: 10px; padding: 9px 16px; background: var(--accent); color: #fff; cursor: pointer; }
+.claims .k-btn.ghost { background: transparent; color: var(--accent); border: 1px solid #c8d6e8; }
+.claims .k-bubble { background: #eef3f9; border-radius: 14px 14px 14px 4px; padding: 12px 15px; max-width: 560px; }
+.claims .k-ai { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.claims .k-zoom { position: fixed; inset: 0; background: rgba(15,22,34,.82); display: flex; align-items: center; justify-content: center; z-index: 50; cursor: zoom-out; padding: 30px; }
+.claims .k-zoom .k-photo { max-width: 1000px; width: 100%; cursor: zoom-out; }
+.claims .k-zoom-x { position: absolute; top: 12px; right: 14px; width: 40px; height: 40px; border: 0; border-radius: 50%;
+  background: rgba(255,255,255,.16); color: #fff; font: 26px/1 system-ui, sans-serif; cursor: pointer; }
+.claims .k-zoom-x:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+
+/* the agent's path as a scheme */
+.claims .k-flow { display: flex; flex-wrap: wrap; align-items: flex-start; row-gap: 14px; }
+.claims .k-node { width: 132px; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.claims .k-ic { width: 36px; height: 36px; border-radius: 50%; background: var(--ink); color: #fff; display: flex; align-items: center; justify-content: center; flex: none; }
+.claims .k-node.h .k-ic { background: #fff; color: var(--accent); border: 2px solid var(--accent); }
+.claims .k-node.wait .k-ic { color: var(--warn); border: 2px dashed #f0a020; }
+.claims .k-node.done .k-ic { background: var(--ok-bg); color: var(--ok); border: 2px solid var(--ok); }
+.claims .k-node b { font-size: 13px; line-height: 1.25; margin-top: 6px; font-weight: 600; }
+.claims .k-node.h b { color: var(--accent); font-weight: 500; } .claims .k-node.wait b { color: var(--warn); }
+.claims .k-node small { font-size: 11.5px; line-height: 1.3; color: var(--muted); margin-top: 3px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.claims .k-arr { width: 20px; height: 2px; background: #c9d1dc; margin-top: 17px; position: relative; flex: none; }
+.claims .k-arr::after { content: ""; position: absolute; right: -2px; top: -4px; border-left: 6px solid #c9d1dc; border-top: 5px solid transparent; border-bottom: 5px solid transparent; }
+.claims .k-flow.v { flex-direction: column; flex-wrap: nowrap; row-gap: 0; }
+.claims .k-flow.v .k-node { width: auto; display: grid; grid-template-columns: 36px 1fr; column-gap: 10px; text-align: left; align-items: center; }
+.claims .k-flow.v .k-node .k-ic { grid-row: span 2; }
+.claims .k-flow.v .k-node b { margin: 0; } .claims .k-flow.v .k-node small { margin: 0; -webkit-line-clamp: 2; }
+.claims .k-flow.v .k-arr { width: 2px; height: 14px; margin: 3px 0 3px 17px; }
+.claims .k-flow.v .k-arr::after { right: -4px; top: auto; bottom: -3px; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 6px solid #c9d1dc; border-bottom: 0; }
+.claims .k-cap b { display: block; color: var(--ink); font-weight: 600; font-size: 13px; }
+.claims .k-cap span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* the agent's path: steps are buttons, the open one has a ring; a strip of time; the pane of the open step */
+.claims button.k-node { background: none; border: 0; padding: 6px 4px; font: inherit; color: inherit; cursor: pointer; border-radius: 10px; }
+.claims button.k-node:hover { background: var(--bg); }
+.claims .k-node.sel { background: #eef4fb; }
+.claims .k-node.sel .k-ic { box-shadow: 0 0 0 4px #cfe0f3; }
+.claims .k-flow.v button.k-node { width: 100%; }
+.claims .k-strip { display: flex; gap: 2px; height: 8px; border-radius: 4px; overflow: hidden; margin: 14px 0 6px; }
+.claims .k-strip i { display: block; background: var(--ink); min-width: 3px; }
+.claims .k-strip i.h, .claims .k-strip-l i.h { background: #c9d1dc; }
+.claims .k-strip-l { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; font-size: 12.5px; color: var(--muted); }
+.claims .k-strip-l span { white-space: nowrap; }
+.claims .k-strip-l i { display: inline-block; width: 10px; height: 8px; border-radius: 2px; background: var(--ink); margin-right: 6px; }
+.claims .k-pane { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 12px; font-size: 14px; }
+.claims .k-pane-h { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; margin: 0 0 8px; }
+.claims .k-pane-h span { color: var(--muted); font-size: 12.5px; }
+.claims .k-kv > div:nth-child(odd) { color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; margin: 12px 0 3px; }
+.claims .k-kv > div:first-child { margin-top: 0; }
+.claims .k-res { margin: 0 0 6px; } .claims .k-res b { font-weight: 600; }
+.claims .k-res ul { margin: 2px 0 0; padding: 0; list-style: none; } .claims .k-res li { margin: 2px 0; }
+.claims .k-res li span { color: var(--muted); font-size: 12.5px; }
+.claims .k-raw { white-space: pre-wrap; word-break: break-word; max-height: 260px; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; font: 12px/1.45 ui-monospace, Menlo, monospace; margin: 8px 0 0; }
+.claims .k-fv { display: grid; grid-template-columns: minmax(220px, 250px) 1fr; gap: 18px; align-items: start; }
+.claims .k-fv .k-pane { margin-top: 0; border-top: 0; border-left: 1px solid var(--line); padding: 2px 0 0 18px; min-width: 0; }
+.claims .k-card-h { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 12px; margin: 0 0 10px; }
+.claims .k-card-h h3 { margin: 0; }
+.claims .k-seg button:focus-visible, .claims .k-dp-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* text only for screen readers */
+.claims .k-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* the agent's choices: the intro and the legend above a table that scrolls sideways inside its card; a column per tool
+   with what it does and who it waits for, the rounds as bands, the people's steps tinted, a line through the choices */
+.claims .k-dp-intro { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
+.claims .k-dp-legend { list-style: none; margin: 0 0 6px; padding: 0 0 10px; display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--line); }
+.claims .k-dp-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.claims .k-dp-legend .k-dp-m { width: 16px; height: 16px; box-shadow: none; }
+.claims .k-dp-legend .k-dp-m.free { width: 11px; height: 11px; }
+.claims .k-dp-legend .k-dp-m .k-glyph { width: 10px; height: 10px; }
+.claims .k-dp-ln { display: inline-block; width: 22px; border-top: 2.5px solid var(--accent); border-radius: 2px; opacity: .5; }
+.claims .k-dp-scroll { overflow-x: auto; border-radius: 8px; }
+.claims .k-dp-wrap { position: relative; isolation: isolate; min-width: 680px; }
+.claims .k-dp { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 13px; }
+.claims .k-dp th, .claims .k-dp td { padding: 6px 4px; text-align: center; vertical-align: middle; font-weight: 400; }
+.claims .k-dp thead th { vertical-align: bottom; padding: 8px 4px 10px; border-bottom: 1px solid var(--line); }
+.claims .k-dp thead th.k-dp-nr, .claims .k-dp thead th.k-dp-what { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.claims .k-dp .k-dp-nr { width: 128px; text-align: left; padding-left: 8px; }
+.claims .k-dp .k-dp-what { width: 28%; text-align: left; padding-left: 12px; }
+.claims .k-dp-col b { display: block; font-size: 12.5px; font-weight: 600; line-height: 1.25; color: var(--ink); }
+.claims .k-dp-col small { display: block; margin-top: 2px; font-size: 11px; line-height: 1.3; color: var(--muted); }
+.claims .k-dp-hi { display: inline-grid; place-items: center; width: 28px; height: 28px; margin-bottom: 4px; border-radius: 50%; background: #e7eef8; color: var(--accent); }
+.claims .k-dp-hi .k-glyph, .claims .k-dp-role .k-glyph { vertical-align: 0; }
+.claims .k-dp-role { display: inline-flex; align-items: center; gap: 3px; margin-top: 5px; padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 600; }
+.claims .k-dp-role .k-glyph { width: 10px; height: 10px; }
+/* the tool columns of the choices: icons, names and role pills on one line each, whatever the caption's length */
+.claims .k-dp thead th.k-dp-col { vertical-align: top; }
+.claims .k-dp-role { white-space: nowrap; }
+.claims .k-dp-col small { min-height: calc(4 * 1.3em); }
+.claims .k-dp-role.customer { background: var(--warn-bg); color: var(--warn); }
+.claims .k-dp-role.handler { background: #e7eef8; color: var(--accent); }
+.claims .k-dp tbody th.k-dp-nr b { display: block; font-size: 13px; font-weight: 600; color: var(--ink); }
+.claims .k-dp tbody th.k-dp-nr small { display: block; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.claims .k-dp tbody .k-dp-p th.k-dp-nr small { white-space: normal; }
+.claims .k-dp td.k-dp-what { border-left: 3px solid transparent; }
+.claims .k-dp td.k-dp-what b { display: block; font-size: 13px; font-weight: 600; color: var(--ink); }
+.claims .k-dp td.k-dp-what small { display: block; font-size: 11.5px; line-height: 1.35; color: #3b475a; }
+.claims .k-dp td.k-dp-what.ok { border-left-color: var(--ok); }
+.claims .k-dp td.k-dp-what.warn { border-left-color: #e0a83a; }
+.claims .k-dp td.k-dp-what.bad { border-left-color: var(--bad); }
+.claims .k-dp td.k-dp-what.run { border-left-color: var(--accent); }
+/* a status update while the agent waits is no choice of a tool: lighter, so that the tools stand out */
+.claims .k-dp-c.text th.k-dp-nr b, .claims .k-dp-c.text td.k-dp-what b { font-weight: 500; color: var(--muted); }
+/* the rounds: bands across the table, the name in the call column, what started it in the result column, so the line
+   crosses the band over empty cells and the text stays readable */
+.claims .k-dp-round > * { background: var(--bg); background-clip: padding-box; border-top: 12px solid var(--card); padding: 6px 4px; text-align: left; font-size: 12.5px; color: var(--muted); }
+.claims .k-dp-round th.k-dp-nr { padding-left: 8px; }
+.claims .k-dp .k-dp-round td.k-dp-what, .claims .k-dp .k-dp-p td.k-dp-what { border-left: 0; padding-left: 15px; }
+.claims .k-dp-round b { color: var(--ink); font-weight: 600; }
+/* the people's steps: tinted by who it is (the customer amber, the claims handler blue), with their time span */
+.claims .k-dp-p > * { background-clip: padding-box; border-top: 3px solid var(--card); border-bottom: 3px solid var(--card); }
+.claims .k-dp-p.customer > * { background-color: var(--warn-bg); }
+.claims .k-dp-p.handler > * { background-color: #e9f0f9; }
+.claims .k-dp tbody .k-dp-p th.k-dp-nr b { display: inline-flex; align-items: center; gap: 5px; }
+.claims .k-dp-p.customer th.k-dp-nr b, .claims .k-dp-p.customer td.k-dp-what b { color: var(--warn); }
+.claims .k-dp-p.handler th.k-dp-nr b, .claims .k-dp-p.handler td.k-dp-what b { color: var(--accent); }
+.claims .k-dp-m { position: relative; z-index: 2; display: inline-flex; align-items: center; justify-content: center; vertical-align: middle;
+  width: 30px; height: 30px; border-radius: 50%; }
+.claims .k-dp-m .k-glyph { vertical-align: 0; }
+.claims .k-dp-m.on { background: var(--accent); color: #fff; box-shadow: 0 0 0 4px #e7eef8; }
+.claims .k-dp-m.on.text { width: 24px; height: 24px; background: #e7eef8; color: var(--accent); border: 1.5px solid var(--accent); box-shadow: none; }
+.claims .k-dp-m.free { width: 14px; height: 14px; border: 2px solid #b7c6d8; background: var(--card); }
+.claims .k-dp-m.locked { width: 20px; height: 20px; border: 1px dashed #c3cad6; background: var(--bg); color: #a2a9b5; }
+.claims .k-dp-m.locked .k-glyph { width: 11px; height: 11px; }
+.claims .k-dp-m.person { background: var(--card); border: 2px solid currentColor; }
+.claims .k-dp-m.person.customer { color: var(--warn); }
+.claims .k-dp-m.person.handler { color: var(--accent); }
+.claims .k-dp-m.person.wait { border-style: dashed; }
+.claims .k-dp-line { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 1; overflow: visible; pointer-events: none; }
+.claims .k-dp-line path { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-opacity: .45; stroke-linecap: round; }
+
+/* ---------- the page ---------- */
+html, body { margin: 0; background: #f6f7f9; }
+.claims { min-height: 100vh; display: flex; flex-direction: column; }
+.claims a { color: var(--accent); }
+.claims .k-glyph { vertical-align: -2px; }
+.claims .top { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap;
+  padding: 12px 20px; background: #fff; border-bottom: 1px solid var(--line); }
+.claims .brand h1 { margin: 0; font-size: 18px; font-weight: 650; line-height: 1.3; letter-spacing: 0; }
+.claims .brand small { color: var(--muted); font-size: 13px; }
+.claims .k-demo-note .k-tag { margin-right: 2px; font-weight: 600; }
+.claims .top-side { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-size: 13.5px; }
+.claims .k-demo-note { color: var(--muted); font-size: 12.5px; border: 1px dashed #c9ced8; border-radius: 999px; padding: 3px 10px; }
+.claims .who { color: var(--muted); }
+.claims #body { flex: 1; }
+.claims .foot { font-size: 12px; color: var(--muted); padding: 14px 20px 20px; }
+.claims .k-tag { font-size: 11px; font-weight: 500; border-radius: 999px; padding: 1px 8px; background: var(--bg); color: var(--muted);
+  text-transform: none; letter-spacing: 0; vertical-align: 1px; }
+.claims .k-tag.sim { background: var(--warn-bg); color: var(--warn); }
+.claims .k-gap { margin: 0 0 14px; }
+.claims .k-code { display: block; white-space: pre-wrap; word-break: break-word; font: 12px/1.45 ui-monospace, Menlo, monospace; margin-top: 6px; }
+.claims .k-dot.bad { background: var(--bad); } .claims .k-dot.off { background: #c3cad6; }
+.claims .k-flow-hint { margin: 0 0 10px; }
+.claims .k-raw-link { margin: 10px 0 0; }
+.claims .k-tool.locked { border-style: dashed; color: #a2a9b5; }
+.claims .k-skel { display: block; aspect-ratio: 4 / 3; background: #eef0f3; }
+.claims .k-photo.flag { outline: 3px solid var(--bad); outline-offset: 2px; }
+.claims .k-photo:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.claims .k-flags { position: absolute; right: 6px; top: 6px; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+.claims .k-flag { font: 600 11px/18px system-ui; font-style: normal; padding: 0 6px; border-radius: 4px; background: var(--bad); color: #fff; }
+.claims .k-reco.contra { border-left-color: var(--warn); background: var(--warn-bg); }
+.claims .k-reco.none { border-left-color: #c3cad6; background: var(--bg); }
+/* a question on the page instead of confirm(): the question, Keep, the button that deletes */
+.claims .k-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 10px 0 0; padding: 10px 12px;
+  border: 1px solid #f0c48a; border-radius: 10px; background: var(--warn-bg); color: var(--ink); font-size: 13.5px; }
+.claims .k-ask p { margin: 0; flex: 1 1 220px; }
+.claims .k-ask .k-btn { padding: 5px 12px; font-size: 13.5px; }
+.claims .k-actions { display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-top: 12px; }
+.claims .k-btn:disabled { opacity: .45; cursor: default; }
+.claims .k-legend .k-link { margin-left: auto; }
+
+/* sign-in */
+.claims .signin { max-width: 380px; margin: 60px auto; display: grid; gap: 6px; }
+.claims .signin .k-btn { margin-top: 10px; }
+.claims input[type=password] { width: 100%; font: inherit; color: inherit; border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; background: #fff; }
+
+/* control center: the list on the left, the claim on the right */
+.claims .layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: start; padding: 16px 20px; }
+.claims .rail-h { margin: 6px 0 10px; }
+.claims .ls-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.claims .ls-case { display: block; width: 100%; text-align: left; font: inherit; color: inherit; border: 1px solid var(--line); background: #fff;
+  border-radius: 12px; padding: 10px 12px; margin: 0 0 8px; cursor: pointer; }
+.claims .ls-case.on { border-color: var(--accent); background: #eef4fb; box-shadow: inset 4px 0 0 var(--accent), 0 0 0 3px #dbe7f5; }
+.claims .ls-case small, .claims .ls-claim small { color: var(--muted); }
+.claims .ls-claim { border-top: 1px solid var(--line); padding: 10px 0; }
+.claims .ls-claim:first-child { border-top: 0; padding-top: 0; }
+.claims .ls-claim > small { display: block; }
+.claims .ls-claim .k-btn { padding: 5px 12px; font-size: 13.5px; }
+/* the claim number on a line of its own, never broken; its button in the line under the text */
+.claims .ls-nr { display: block; white-space: nowrap; }
+.claims .ls-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 10px; margin-top: 8px; }
+.claims .ls-desc { margin: 4px 0 0; font-size: 13px; color: #3b475a; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.claims .ls-done { display: block; margin-top: 4px; }
+.claims .ls-note { display: block; margin-top: 6px; }
+/* the application's page: the lists on the left stay in view while the claim scrolls, and scroll on their own when
+   longer than the window (the webclient's forms keep their own scrolling) */
+@media (min-width: 821px) {
+  .claims.app .layout > .rail { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; overscroll-behavior: contain; }
+  body.k-bar-on .claims.app .layout > .rail { max-height: calc(100vh - 96px); }
+}
+/* the empty control center: what happens here, in four steps */
+.claims .wl { padding: 28px 28px 24px; }
+.claims .wl h2 { font-size: 22px; margin: 0 0 6px; }
+.claims .wl > p { margin: 0 0 18px; max-width: 640px; color: #2c3a4f; }
+.claims .wl-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+.claims .wl-steps li { display: flex; flex-direction: column; gap: 4px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+.claims .wl-steps small { color: var(--muted); font-size: 12.5px; }
+.claims .wl-ic { display: inline-grid; place-items: center; width: 30px; height: 30px; margin-bottom: 4px; border-radius: 50%; background: #e7eef8; color: var(--accent); }
+.claims .wl-ic .k-glyph { vertical-align: 0; }
+/* where the reason's text comes from, in its label */
+.claims .k-origin { font-style: normal; font-size: 11.5px; font-weight: 600; color: var(--accent); background: #e7eef8; border-radius: 999px; padding: 1px 8px; margin-left: 4px; }
+.claims .k-origin:empty { display: none; }
+.claims .k-origin.warn { color: var(--warn); background: var(--warn-bg); }
+.claims .cv-hold { margin: 12px 0 0; font-size: 13.5px; color: #2c3a4f; }
+.claims .ph-demo:disabled { opacity: .6; }
+
+/* one claim */
+/* the head: the claim number, the policy holder and vehicle, the facts with their labels; on the right the business
+   key and the action beside the number and the title; the facts below take the whole width, so they stay in one row */
+.claims .cv-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; align-items: start; }
+.claims .cv-id { display: contents; }
+.claims .cv-id > :not(.cv-dl) { grid-column: 1; min-width: 0; }
+.claims .cv-id > .cv-dl { grid-column: 1 / -1; }
+.claims .cv-side-h { grid-column: 2; grid-row: 1 / span 2; }
+.claims .cv-eyebrow { font-size: 12px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.claims .cv-title { font-size: 21px; margin: 2px 0 8px; }
+.claims .cv-car { color: var(--muted); font-weight: 400; }
+/* the facts of the head in one row, as in the webclient's forms: a long place is cut with an ellipsis, not wrapped */
+.claims .cv-dl { display: flex; flex-wrap: nowrap; gap: 6px 28px; margin: 0; }
+.claims .cv-dl > div { min-width: 0; }
+.claims .cv-dl > div:not(:nth-child(2)) { flex: none; }
+.claims .cv-dl dt { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.claims .cv-dl dd { margin: 0; font-size: 14px; font-weight: 600; color: #2c3a4f; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.claims .cv-dl .cv-num { font-variant-numeric: tabular-nums; }
+.claims .cv-dl .cv-plate { font-family: "DIN Alternate", "Arial Narrow", Arial, sans-serif; letter-spacing: .04em; }
+.claims .cv-side-h { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.claims .cv-ref { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.claims .cv-act { font-size: 13px; white-space: nowrap; }
+/* the result of a finished claim: one card tinted by the decision, the reason, the file note, the letter */
+.claims .cv-result.ok { background: #f4fbf7; border-color: #b9e0c9; }
+.claims .cv-result.warn { background: #fffaf2; border-color: #f0d9a8; }
+.claims .cv-result-h { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; margin: 0 0 10px; }
+.claims h3.cv-result-t { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 17px; font-weight: 650; text-transform: none; letter-spacing: 0; }
+.claims .cv-result.ok .cv-result-t { color: var(--ok); }
+.claims .cv-result.warn .cv-result-t { color: var(--warn); }
+.claims .cv-reason { margin: 0 0 12px; color: #2c3a4f; }
+.claims .cv-reason span { display: block; font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.claims .cv-doc { margin: 0 0 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+.claims .cv-doc:last-child { margin-bottom: 0; }
+.claims .cv-doc-h { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--accent); }
+.claims .cv-doc-h .k-tag { margin-left: auto; }
+.claims .cv-doc p { margin: 0; }
+.claims .cv-doc .k-letter { padding: 0; border: 0; background: none; }
+.claims .cv-doc .k-hint { margin-top: 8px; }
+.claims .k-tag.ai { background: #efe9fb; color: #5b3fa8; }
+.claims .cv-now { margin-top: 14px; }
+.claims .cv-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+.claims .cv-cols.with-phone { grid-template-columns: minmax(0, 1fr) 330px; }
+/* the AI agent's panel: beside the claim where it is wide (class wide, set by its width), scrolling on its own with
+   its head kept in view; else a card before the agent's path */
+.claims .cv.wide .cv-cols { grid-template-columns: minmax(0, 1fr) 320px; }
+.claims .cv-agent:empty { display: none; }
+.claims .cv.wide .cv-agent { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; margin: 0; padding-top: 0; overscroll-behavior: contain; }
+body.k-bar-on .claims .cv.wide .cv-agent { max-height: calc(100vh - 96px); }
+.claims .cv-agent:focus-visible, .claims #cvPathCard:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.claims .cv.wide .ag-head { position: sticky; top: 0; z-index: 1; background: var(--card); padding: 16px 0 10px; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+.claims .ag-head .k-card-h { margin: 0; }
+.claims .ag-intro, .claims .ag-meta { font-size: 12.5px; color: var(--muted); margin: 8px 0; }
+.claims .ag-meta { margin-bottom: 0; }
+.claims .ag-tools { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.claims .ag-tools li { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; font-size: 12.5px; color: var(--accent); background: #e7eef8; }
+.claims .ag-tools li.none { color: var(--muted); background: var(--bg); }
+/* the agent's steps in short, in the look of the Steps view: one row each with its icon, title, time and one result
+   line; the line between the icons; the live state last; a row opens its step in the agent's path */
+.claims .ag-steps { list-style: none; margin: 12px 0 0; padding: 0; }
+.claims .cv.wide .ag-steps { margin-top: 0; }
+.claims .ag-r { position: relative; }
+.claims .ag-r:not(:last-child)::after { content: ""; position: absolute; left: 21px; top: 38px; bottom: -2px; width: 2px; background: #c9d1dc; }
+.claims .ag-row { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; align-items: start; width: 100%; margin: 0 0 4px;
+  padding: 6px 6px 6px 8px; border: 0; border-radius: 10px; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.claims .ag-row:hover { background: var(--bg); }
+.claims .ag-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+.claims .ag-row .k-ic { width: 28px; height: 28px; }
+.claims .ag-row .k-ic svg { width: 14px; height: 14px; }
+.claims .ag-r.start .k-ic { background: var(--bg); color: var(--muted); border: 1px solid var(--line); }
+.claims .ag-r.h .k-ic { background: #fff; color: var(--accent); border: 2px solid var(--accent); }
+.claims .ag-r.wait .k-ic { color: var(--warn); border: 2px dashed #f0a020; }
+.claims .ag-r.done .k-ic { background: var(--ok-bg); color: var(--ok); border: 2px solid var(--ok); }
+.claims .k-ic.run { background: none; }
+.claims .k-ic.run .k-ring { width: 22px; height: 22px; }
+.claims .ag-rb { display: flex; flex-direction: column; min-width: 0; padding-top: 4px; line-height: 1.4; }
+.claims .ag-rh { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.claims .ag-rh b { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.claims .ag-r.h .ag-rh b { color: var(--accent); font-weight: 500; }
+.claims .ag-r.wait .ag-rh b { color: var(--warn); }
+.claims .ag-rh time { flex: none; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.claims .ag-rr { font-size: 12px; color: #3b475a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.claims .ag-rr.ok { color: var(--ok); } .claims .ag-rr.warn { color: var(--warn); } .claims .ag-rr.bad { color: var(--bad); }
+.claims .ag-r.live .ag-row { background: #f2f6fb; }
+.claims .ag-r.wait.live .ag-row { background: var(--warn-bg); }
+.claims .k-btn.k-sm { padding: 4px 10px; font-size: 12.5px; }
+.claims .cv-words { margin: 0 0 12px; padding: 8px 12px; border-left: 3px solid var(--line); color: #2c3a4f; }
+.claims .cv-words span { display: block; font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.claims .cv-ai { border-left-color: #c9d6e8; background: #f6f8fb; }
+.claims .cv-pending .k-more { margin-top: 12px; }
+
+/* the customer's phone */
+.claims .cv-side { position: sticky; top: 12px; }
+.claims .ph-label { font-size: 12.5px; color: var(--muted); margin: 0 0 8px; }
+.claims .phone { border: 9px solid #1d2533; border-radius: 30px; background: #fff; min-height: 520px; overflow: hidden; }
+.claims .phone-screen { padding: 14px 14px 18px; display: grid; gap: 10px; align-content: start; }
+.claims .phone-bar { font-size: 13px; font-weight: 600; color: var(--accent); border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+.claims .ph-hello { font-weight: 600; }
+.claims .ph-state { display: flex; gap: 10px; align-items: center; font-weight: 600; }
+.claims .ph-state.ok { color: var(--ok); }
+.claims .ph-state .k-ring { width: 18px; height: 18px; }
+.claims .ph-letter-h { font-size: 12.5px; color: var(--muted); }
+.claims .ph-letter { font-size: 13.5px; padding: 10px 12px; }
+.claims .ph-preview { line-height: 0; border-radius: 10px; overflow: hidden; background: #eef0f3; min-height: 120px; }
+.claims .ph-preview img { width: 100%; height: auto; }
+.claims .ph-send { width: 100%; }
+.claims .ph-samples { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+.claims .ph-sample { font: inherit; color: inherit; text-align: left; border: 1.5px solid var(--line); background: #fff; border-radius: 10px;
+  padding: 0 0 6px; cursor: pointer; overflow: hidden; }
+.claims .ph-sample img { width: 100%; height: 64px; object-fit: cover; display: block; margin-bottom: 4px; }
+.claims .ph-sample b, .claims .ph-sample small { display: block; padding: 0 6px; font-size: 12px; }
+.claims .ph-sample small { color: var(--muted); font-size: 11px; line-height: 1.3; }
+.claims .ph-sample.on { border-color: var(--accent); box-shadow: 0 0 0 3px #dbe7f5; }
+.claims .ph-own { display: block; margin-top: 8px; font-size: 13px; color: var(--accent); cursor: pointer; }
+.claims .ph-own input { display: none; }
+.claims .ph-sample:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* the phone and, beside it (below it where narrow), what the viewer needs: what it stands for, the demo controls */
+/* width 100%: in a form of the webclient the root is a flex column, where an element with auto margins would shrink to
+   its content, which counts as nothing for a size container */
+.claims .cu-phone, .claims .rp { width: 100%; max-width: 980px; margin: 0 auto; container: phone / inline-size; }
+.claims .ph-wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px 24px; align-items: start; }
+.claims .ph-device { width: 100%; max-width: 400px; justify-self: center; }
+.claims .ph-explain { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; font-size: 14px; }
+.claims .ph-explain p { margin: 0 0 10px; color: #2c3a4f; }
+.claims .ph-explain .k-card-h { margin-bottom: 8px; }
+.claims .ph-explain .k-demo { margin: 0; }
+.claims .ph-demo { margin: 12px 0 0; padding: 8px 12px 12px; border: 1px dashed #c9ced8; border-radius: 12px; min-width: 0; }
+.claims .ph-demo legend { font-size: 12.5px; color: var(--muted); padding: 0 6px; }
+/* the phone as wide as a real one (about 390 px of screen) */
+@container phone (min-width: 760px) {
+  .claims .ph-wrap { grid-template-columns: minmax(0, 1fr) 400px; }
+  .claims .ph-device { justify-self: stretch; }
+}
+/* the customer's own report */
+.claims .rp input[type=text], .claims .rp input[type=date], .claims .rp textarea { width: 100%; box-sizing: border-box; }
+.claims .rp-policies { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.claims .rp-policy b { padding-top: 6px; }
+.claims .rp-photos .ph-sample small { padding-bottom: 4px; }
+
+@media (max-width: 1180px) {
+  .claims .cv-cols.with-phone { grid-template-columns: minmax(0, 1fr); }
+  .claims .cv-side { position: static; max-width: 360px; }
+}
+@media (max-width: 820px) {
+  .claims .layout { grid-template-columns: minmax(0, 1fr); padding: 12px; }
+  .claims .k-fv { grid-template-columns: minmax(0, 1fr); }
+  .claims .k-fv .k-pane { border-left: 0; padding-left: 0; }
+}
+.claims .k-decide-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; align-items: center;
+  justify-content: flex-end; gap: 12px; padding: 10px 16px; background: #fff; border-top: 1px solid var(--line);
+  box-shadow: 0 -6px 18px rgba(16, 24, 40, 0.08); }
+body.k-bar-on { padding-bottom: 72px; }
+.claims .k-decide-bar[hidden] { display: none; }
+.claims .k-decide-bar b, .claims .k-decide-bar button { white-space: nowrap; }
+.claims .cv-facts { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; }
+.claims .cv-facts li { display: grid; grid-template-columns: minmax(170px, max-content) minmax(0, 1fr); gap: 4px 12px; align-items: baseline; }
+.claims .cv-facts li > span:last-child { color: #2c3a4f; font-size: 14px; }
+@media (max-width: 820px) { .claims .cv-facts li { grid-template-columns: minmax(0, 1fr); } }

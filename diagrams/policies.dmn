@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" xmlns:dmndi="https://www.omg.org/spec/DMN/20191111/DMNDI/" xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/" xmlns:camunda="http://camunda.org/schema/1.0/dmn" id="Definitions_policies" name="Policies" namespace="http://camunda.org/schema/1.0/dmn">
+  <decision id="policy" name="Policy" camunda:historyTimeToLive="1">
+    <description>The policy behind a claim the customer reports in a form (process claim-report): policyholder, vehicle and license plate on the policy. Two invented test policies, the same as in the simulated claims system. No row: the policy is unknown.</description>
+    <decisionTable id="DecisionTable_policy" hitPolicy="UNIQUE">
+      <input id="Input_policyNumber" label="Policy number">
+        <inputExpression id="InputExpression_policyNumber" typeRef="string">
+          <text>policyNumber</text>
+        </inputExpression>
+      </input>
+      <output id="Output_policyHolder" label="Policyholder" name="policyHolder" typeRef="string" />
+      <output id="Output_vehicle" label="Vehicle" name="vehicle" typeRef="string" />
+      <output id="Output_contractLicensePlate" label="License plate on the policy" name="contractLicensePlate" typeRef="string" />
+      <rule id="Rule_0815">
+        <inputEntry id="Entry_0815_nr"><text>"POL-0815-TEST"</text></inputEntry>
+        <outputEntry id="Out_0815_holder"><text>"Erika Musterfrau"</text></outputEntry>
+        <outputEntry id="Out_0815_vehicle"><text>"VW ID.4, white"</text></outputEntry>
+        <outputEntry id="Out_0815_plate"><text>"MA-CS 2026E"</text></outputEntry>
+      </rule>
+      <rule id="Rule_4711">
+        <inputEntry id="Entry_4711_nr"><text>"POL-4711-TEST"</text></inputEntry>
+        <outputEntry id="Out_4711_holder"><text>"Max Mustermann"</text></outputEntry>
+        <outputEntry id="Out_4711_vehicle"><text>"VW ID.4, white"</text></outputEntry>
+        <outputEntry id="Out_4711_plate"><text>"LB-CB 4711"</text></outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <dmndi:DMNDI>
+    <dmndi:DMNDiagram id="DMNDiagram_policies">
+      <dmndi:DMNShape id="DMNShape_policy" dmnElementRef="policy">
+        <dc:Bounds height="80" width="180" x="160" y="100" />
+      </dmndi:DMNShape>
+    </dmndi:DMNDiagram>
+  </dmndi:DMNDI>
+</definitions>

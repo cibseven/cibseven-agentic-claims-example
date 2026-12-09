@@ -1,0 +1,915 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" xmlns:bioc="http://bpmn.io/schema/bpmn/biocolor/1.0" xmlns:color="http://www.omg.org/spec/BPMN/non-normative/color/1.0" id="Definitions_claim_handling" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:message id="Message_claimReported" name="ClaimReported" />
+  <bpmn:process id="claim-handling" name="Claim handling with AI agent" isExecutable="true" camunda:historyTimeToLive="1" camunda:isStartableInTasklist="false">
+    <bpmn:documentation>Claim handling with nothing but CIB seven 3.0.0: the claims system (or the customer) reports a claim by message. An AI agent (agentic ad hoc sub-process) has the photos checked (an embedded sub-process with AI connectors and the HTTP connector), asks the customer for missing views (a user task, after which the photo is added) and presents the claim to the claims handler for the decision. If the agent ends without a valid decision, a fixed user task asks for it and cannot be completed without one. Then the AI writes the letter to the customer, and a fixed rule checks it.</bpmn:documentation>
+    <bpmn:startEvent id="claimReported" name="Claim reported">
+      <bpmn:documentation>Message start ClaimReported, from claim-intake (the claims system over REST) or claim-report (the customer's form). The variables it brings are listed in the green annotation. The engine provides the language model (OPENAI_BASE_URL, OPENAI_API_KEY, CIBSEVEN_CONNECT_AI_AGENT_DEFAULT_MODEL) and the address of the forensics service; the claim carries no key, endpoint or model. Only a person sets decision and justification, in "Decide claim": if the message brings them, the start listener removes them, and also recommendation and proposal, which only the agent gives.</bpmn:documentation>
+      <bpmn:extensionElements>
+        <camunda:executionListener event="start">
+          <camunda:script scriptFormat="groovy">// Only a person decides, and only the agent recommends: the start message cannot bring either
+['decision', 'justification', 'recommendation', 'proposal'].each { name -&gt; if (execution.hasVariable(name)) execution.removeVariable(name) }</camunda:script>
+        </camunda:executionListener>
+        <camunda:executionListener event="start">
+          <camunda:script scriptFormat="groovy">// The claim in one line for the task lists: number · policyholder · vehicle
+def data = new groovy.json.JsonSlurper().parseText((execution.getVariable('caseData') ?: '{}').toString())
+execution.setVariable('claimTitle', [execution.getVariable('claimNumber'), data.policyHolder, data.vehicle].findAll().join(' · '))
+// The customer's own view of this claim, "My claim": same business key; the claim does not wait for it
+execution.getProcessEngineServices().getRuntimeService().startProcessInstanceByKey('my-claim', execution.getProcessBusinessKey(),
+    [caseId: execution.getProcessInstanceId(), claimNumber: execution.getVariable('claimNumber'), claimTitle: execution.getVariable('claimTitle')])</camunda:script>
+        </camunda:executionListener>
+      </bpmn:extensionElements>
+      <bpmn:outgoing>Flow_start_agent</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="MessageEventDefinition_claimReported" messageRef="Message_claimReported" />
+    </bpmn:startEvent>
+    <bpmn:adHocSubProcess id="claimAgent" name="Claim agent" camunda:modelerTemplate="org.cibseven.connect.ai.agent.AdHocSubProcess" camunda:modelerTemplateVersion="1">
+      <bpmn:documentation>Agentic ad hoc sub-process (CIB seven AI agent): the activities inside are its tools. In every turn the language model picks the next tool; at most 10 turns and 15 model calls per turn. The sub-process ends when the agent answers with text while nothing runs in it, or at a limit (onLimit=continue); with or without a decision, the gateway after it checks whether a person still has to decide. A decision counts only for what was known when it was made: "Check photos" and "Upload photos" remove decision and justification when they end ("Upload photos" also when its timer ends it, and also recommendation and proposal, which only the agent gives). Every presentation needs its own decision: "Decide claim" removes the earlier one when it starts. CIB seven does not end the sub-process while "Upload photos" runs (it refuses completeScope then). The outputs of "Check photos" ask hasVariable: a claim canceled during the check still evaluates them, before the check has set the variables. (Not in the documentation of "Check photos": that text is the tool description the model gets.)</bpmn:documentation>
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="cibseven.agentic.maxModelCalls" value="15" />
+          <camunda:property name="cibseven.agentic.maxTurns" value="10" />
+          <camunda:property name="cibseven.agentic.onLimit" value="continue" />
+          <camunda:property name="cibseven.agentic.conversation" value="perEntry" />
+        </camunda:properties>
+        <camunda:connector>
+          <camunda:inputOutput>
+            <camunda:inputParameter name="agentName">Claim agent</camunda:inputParameter>
+            <camunda:inputParameter name="message">New motor claim ${claimNumber}. Customer's description: ${description}</camunda:inputParameter>
+            <camunda:inputParameter name="instruction">You handle a motor insurance claim with photos for an insurance company.
+- Call checkPhotos first.
+- If checkPhotos reports missing views, call requestPhotos with exactly these views and then checkPhotos again. At most two requests to the customer.
+- If requestPhotos brings no new photo (receivedPhoto starts with "no photo"), do not ask again: present the case with decideCase and recommend a review.
+- Never decide yourself. Always finish by presenting the case to a human with decideCase: recommendation and reasoning based on photoFinding and forensicsFinding.
+- If photosReal is false (a picture is not a real photograph, or it shows another vehicle than the one on the policy) or forensicsFinding notes editing or an AI-generated image, recommend a review (proposal review), never a settlement.
+- Do not invent license plates, amounts or findings.
+- Refer to photos by their view (overview photo, detail photo, rear photo), never by variable names such as photo3.
+- Do not mention tool names such as checkPhotos or decideCase in your texts; write what you are waiting for (photo check, customer, decision of the claims handler).
+- While an activity is waiting, answer with one sentence only, saying what you are waiting for.
+- Once decideCase is completed, call completeScope. Then answer with a summary for the claim file: one paragraph of plain text in English, without Markdown (no bold text, no lists), at most 500 characters. State the decision in full words (released for settlement or handed over for review), without quotation marks.</camunda:inputParameter>
+            <camunda:inputParameter name="instructionMode">append</camunda:inputParameter>
+            <camunda:inputParameter name="chatMemoryMaxMessages">40</camunda:inputParameter>
+            <camunda:outputParameter name="agentOutput">${output}</camunda:outputParameter>
+            <camunda:outputParameter name="agentOutput_outcome">${outcome}</camunda:outputParameter>
+          </camunda:inputOutput>
+          <camunda:connectorId>cibseven-ai-agent</camunda:connectorId>
+        </camunda:connector>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_start_agent</bpmn:incoming>
+      <bpmn:outgoing>Flow_agent_end</bpmn:outgoing>
+      <bpmn:subProcess id="checkPhotos" name="Check photos">
+        <bpmn:documentation>Checks all photos so far: missing views (overview, license plate, damage detail), readable license plate, image forensics. Returns missingViews (empty = complete), licensePlate, photosReal (false = not a real photo or another vehicle), photoFinding and forensicsFinding. Call it first, and again after the customer uploaded photos.</bpmn:documentation>
+        <bpmn:extensionElements>
+          <camunda:inputOutput>
+            <camunda:inputParameter name="reason">${toolParameter(toolCall.reason, 'One sentence for the claims handler on why you have the photos checked now, in English, at most 140 characters', 'string')}</camunda:inputParameter>
+            <camunda:inputParameter name="viewsAnswer" />
+            <camunda:inputParameter name="damageBoxesAnswer" />
+            <camunda:outputParameter name="missingViews">${execution.hasVariable('missingViews') ? missingViews : null}</camunda:outputParameter>
+            <camunda:outputParameter name="licensePlate">${execution.hasVariable('licensePlate') ? licensePlate : null}</camunda:outputParameter>
+            <camunda:outputParameter name="photosReal">${execution.hasVariable('photosReal') ? photosReal : null}</camunda:outputParameter>
+            <camunda:outputParameter name="photoFinding">${execution.hasVariable('photoFinding') ? photoFinding : null}</camunda:outputParameter>
+            <camunda:outputParameter name="forensicsFinding">${execution.hasVariable('forensicsFinding') ? forensicsFinding : null}</camunda:outputParameter>
+          </camunda:inputOutput>
+          <camunda:executionListener event="end">
+            <camunda:script scriptFormat="groovy">// A decision counts only for the findings it was made on: new findings void an earlier one.
+// (The outputs above ask hasVariable because a case canceled during the check still evaluates them.)
+execution.removeVariables(['decision', 'justification'])</camunda:script>
+          </camunda:executionListener>
+        </bpmn:extensionElements>
+        <bpmn:startEvent id="photosToCheck" name="Photos to check">
+          <bpmn:outgoing>Flow_start_views</bpmn:outgoing>
+        </bpmn:startEvent>
+        <bpmn:serviceTask id="checkViews" name="Check views with AI" camunda:asyncBefore="true">
+          <bpmn:documentation>AI connector: the photos go to the language model as images, the answer comes as JSON.</bpmn:documentation>
+          <bpmn:extensionElements>
+            <camunda:failedJobRetryTimeCycle>R2/PT5S</camunda:failedJobRetryTimeCycle>
+            <camunda:connector>
+              <camunda:inputOutput>
+                <camunda:inputParameter name="agentName">Photo check</camunda:inputParameter>
+                <camunda:inputParameter name="message">
+                  <camunda:script scriptFormat="groovy">// The vehicle on the policy, so that the model can tell another vehicle from the insured one
+def data = [:]
+try { data = new groovy.json.JsonSlurper().parseText((execution.getVariable('caseData') ?: '{}').toString()) } catch (Exception e) { data = [:] }
+"Check the attached photos for claim " + execution.getVariable('claimNumber') + ". Vehicle on the policy: " + (data.vehicle ?: 'unknown') + ".\n" +
+  "Customer's description: " + execution.getVariable('description') + "\n" +
+  "Three views are required: Overview (whole vehicle), License plate (readable), Damage detail (close-up of the damage)."</camunda:script>
+                </camunda:inputParameter>
+                <camunda:inputParameter name="instruction">You check photos of motor insurance claims for an insurance company.
+Answer only with a JSON object, without Markdown and without any other text:
+{"missingViews": ["..."], "licensePlate": "...", "photoFinding": "...", "photosReal": true}
+- missingViews: only values from Overview, License plate, Damage detail; an empty list if everything is there. A view is missing only if it is not visible on any photo; one photo can show several views, e.g. Overview and License plate.
+- licensePlate: the license plate as it is readable on a photo, otherwise empty. Never take it from the text you were given.
+- photoFinding: at most two sentences in English on what the photos show and whether it matches the description.
+- photosReal: false if a picture is not a real photograph of a car (drawing, rendering, AI-generated image, photo of a screen) or shows another vehicle than the one on the policy (another make, model or color; a different license plate alone does not count, the plate is compared separately); otherwise true. Only when it is obvious: a picture that looks like a real photo is true; subtle editing is for the image forensics. If photosReal is false, start photoFinding with that.
+Do not invent anything that is not visible on the photos.</camunda:inputParameter>
+                <camunda:inputParameter name="instructionMode">replace</camunda:inputParameter>
+                <camunda:inputParameter name="documents">
+                  <camunda:script scriptFormat="groovy">// the photos only: the claim report (PDF) is for people; its data reach the process from the claims system
+execution.getVariable('documentNames').toString().split(',').collect { it.trim() }.findAll { it.startsWith('photo') }.join(',')</camunda:script>
+                </camunda:inputParameter>
+                <camunda:outputParameter name="viewsAnswer">${output}</camunda:outputParameter>
+              </camunda:inputOutput>
+              <camunda:connectorId>cibseven-ai-agent</camunda:connectorId>
+            </camunda:connector>
+          </bpmn:extensionElements>
+          <bpmn:incoming>Flow_start_views</bpmn:incoming>
+          <bpmn:outgoing>Flow_views_read</bpmn:outgoing>
+        </bpmn:serviceTask>
+        <bpmn:scriptTask id="readAnswer" name="Read AI answer" scriptFormat="groovy">
+          <bpmn:documentation>Reads the JSON answer; an unreadable answer becomes a finding instead of an error. Only Overview, License plate and Damage detail count as missing views.</bpmn:documentation>
+          <bpmn:incoming>Flow_views_read</bpmn:incoming>
+          <bpmn:outgoing>Flow_read_mark</bpmn:outgoing>
+          <bpmn:script>def text = (execution.getVariable('viewsAnswer') ?: '').toString()
+def missing = 'unknown'
+def finding = 'AI answer not readable: ' + text.take(200)
+def licensePlate = ''
+def photosReal = true
+// The three views and how a model may spell them; additions such as "License plate (readable)" do not matter
+def views = ['Overview': ['overview'], 'License plate': ['license plate', 'licence plate', 'number plate'], 'Damage detail': ['damage detail']]
+int a = text.indexOf('{')
+int b = text.lastIndexOf('}')
+if (a &gt;= 0 &amp;&amp; b &gt; a) {
+  try {
+    def j = new groovy.json.JsonSlurper().parseText(text.substring(a, b + 1))
+    def raw = j.missingViews
+    def named = raw instanceof List ? raw : (raw instanceof String ? (raw.split(',') as List) : null)
+    if (named != null) {
+      def names = named.collect { it.toString().trim().toLowerCase() }
+      missing = views.findAll { view, spellings -&gt; names.any { n -&gt; spellings.any { n.startsWith(it) } } }.keySet().join(', ')
+    }
+    finding = (j.photoFinding ?: '').toString()
+    licensePlate = (j.licensePlate ?: '').toString().trim()
+    photosReal = !(j.photosReal == false || String.valueOf(j.photosReal) == 'false')
+  } catch (Exception e) {
+    finding = 'AI answer is not valid JSON: ' + text.take(200)
+  }
+}
+execution.setVariable('missingViews', missing)
+execution.setVariable('photoFinding', finding.take(1000))
+execution.setVariable('licensePlate', licensePlate.take(20))
+execution.setVariable('photosReal', photosReal)</bpmn:script>
+        </bpmn:scriptTask>
+        <bpmn:serviceTask id="markDamage" name="Mark damage with AI" camunda:asyncBefore="true">
+          <bpmn:documentation>AI connector with the photos only: boxes around the visible damage, for the UI; the agent does not get them.</bpmn:documentation>
+          <bpmn:extensionElements>
+            <camunda:failedJobRetryTimeCycle>R2/PT5S</camunda:failedJobRetryTimeCycle>
+            <camunda:connector>
+              <camunda:inputOutput>
+                <camunda:inputParameter name="agentName">Damage marking</camunda:inputParameter>
+                <camunda:inputParameter name="message">Mark the damage on the attached photos for claim ${claimNumber}. Customer's description: ${description}</camunda:inputParameter>
+                <camunda:inputParameter name="instruction">You mark damage on photos of vehicles.
+Answer only with a JSON object, without Markdown and without any other text:
+{"boxes": [{"photo": 1, "part": "...", "box": [0, 0, 0, 0], "sure": true}]}
+- one box around the damaged area per visible damage, at most three per photo.
+- photo: number of the photo in the order of the attached images, the first image is 1.
+- part: the damaged part in a few words, in English.
+- box: left, top, right, bottom in thousandths of the image width or height (0 to 1000, top left is 0, 0).
+- sure: true if the damage is clearly visible at this spot; false if you are unsure (reflection, shadow, dirt, blur).
+- An empty list if no damage is visible.</camunda:inputParameter>
+                <camunda:inputParameter name="instructionMode">replace</camunda:inputParameter>
+                <camunda:inputParameter name="documents">
+                  <camunda:script scriptFormat="groovy">execution.getVariable('documentNames').toString().split(',').collect { it.trim() }.findAll { it.startsWith('photo') }.join(',')</camunda:script>
+                </camunda:inputParameter>
+                <camunda:outputParameter name="damageBoxesAnswer">${output}</camunda:outputParameter>
+              </camunda:inputOutput>
+              <camunda:connectorId>cibseven-ai-agent</camunda:connectorId>
+            </camunda:connector>
+          </bpmn:extensionElements>
+          <bpmn:incoming>Flow_read_mark</bpmn:incoming>
+          <bpmn:outgoing>Flow_mark_boxes</bpmn:outgoing>
+        </bpmn:serviceTask>
+        <bpmn:scriptTask id="storeBoxes" name="Store damage boxes" scriptFormat="groovy">
+          <bpmn:documentation>Checks the boxes (four values inside the image, not tiny, at most twelve) and stores them as damageBoxes on the case, for the UI. Anything unreadable is left out.</bpmn:documentation>
+          <bpmn:incoming>Flow_mark_boxes</bpmn:incoming>
+          <bpmn:outgoing>Flow_boxes_forensics</bpmn:outgoing>
+          <bpmn:script>def text = (execution.getVariable('damageBoxesAnswer') ?: '').toString()
+def photoNames = execution.getVariable('documentNames').toString().split(',').collect { it.trim() }.findAll { it.startsWith('photo') }
+def boxes = []
+int a = text.indexOf('{')
+int b = text.lastIndexOf('}')
+if (a &gt;= 0 &amp;&amp; b &gt; a) {
+  try {
+    def j = new groovy.json.JsonSlurper().parseText(text.substring(a, b + 1))
+    def list = j.boxes instanceof List ? j.boxes : []
+    // Scale per answer: some models answer in fractions (0 to 1) or in percent instead of thousandths
+    def values = list.collectMany { m -&gt; m instanceof Map &amp;&amp; m.box instanceof List ? m.box.findAll { it instanceof Number } : [] }
+    def largest = values ? values.collect { it as BigDecimal }.max() : 0
+    def factor = largest &lt;= 1 ? 1000 : (largest &lt;= 100 ? 10 : 1)
+    // Values above 1000 are pixels; without the image size they cannot be converted: better no boxes than wrong ones
+    if (largest &gt; 1000) list = []
+    list.each { m -&gt;
+      try {
+        int nr = m.photo as Integer
+        def r = (m.box instanceof List ? m.box : []).collect { (it as BigDecimal) * factor }
+        if (nr &lt; 1 || nr &gt; photoNames.size() || r.size() != 4) return
+        r = r.collect { Math.max(0L, Math.min(1000L, Math.round(it as double))) }
+        if (r[2] - r[0] &lt; 5 || r[3] - r[1] &lt; 5) return
+        // Latin letters, digits and plain punctuation only: some models mix in other scripts
+        def part = (m.part ?: '').toString().replaceAll(/[^\p{IsLatin}\d\s,.()'-]+/, ' ').replaceAll(/\s+/, ' ').trim()
+        // sure: false only when the model says so; the UI draws such a box dashed
+        boxes &lt;&lt; [photo: photoNames[nr - 1], part: part.take(60), box: r, sure: !(m.sure == false || String.valueOf(m.sure) == 'false')]
+      } catch (Exception unreadable) {
+        // a single box is not readable: leave it out
+      }
+    }
+  } catch (Exception e) {
+    // the answer is not valid JSON: no boxes, the case continues
+  }
+}
+execution.getProcessInstance().setVariable('damageBoxes', groovy.json.JsonOutput.toJson(boxes.take(12)))</bpmn:script>
+        </bpmn:scriptTask>
+        <bpmn:serviceTask id="imageForensics" name="Check image forensics" camunda:asyncBefore="true">
+          <bpmn:documentation>HTTP connector of CIB seven: sends all photos (photo1 … photoN from documentNames) as Base64 to the image forensics service. Its address is the property example.forensicsUrl of the application (bean example, checked by its class), on Run the environment variable EXAMPLE_FORENSICS_URL; never a value of the claim, so a claim cannot send the photos elsewhere. It is read in a script, not in an expression: in an expression a process variable named example would hide the bean. In this example a simulation answers. Any answer other than 200 (e.g. 503 during maintenance) becomes the finding "Forensics service unreachable" and the claim continues. If the service cannot be reached at all, the step is retried like the AI steps (R2/PT5S: two attempts, 5 s apart), then the claim stops with an incident here.</bpmn:documentation>
+          <bpmn:extensionElements>
+            <camunda:failedJobRetryTimeCycle>R2/PT5S</camunda:failedJobRetryTimeCycle>
+            <camunda:connector>
+              <camunda:inputOutput>
+                <camunda:inputParameter name="url">
+                  <camunda:script scriptFormat="groovy">// From the configuration, never from the case: the bean example of the Spring Boot application (checked by its class,
+// so a process variable named example never counts), else the engine's environment variable, else the default
+def bean = null
+try { bean = example } catch (MissingPropertyException e) { bean = null }
+def base = bean?.getClass()?.name == 'org.cibseven.example.claims.ExampleProperties' ? bean.forensicsUrl
+  : (System.getenv('EXAMPLE_FORENSICS_URL') ?: 'http://127.0.0.1:8412/api/forensics')
+base</camunda:script>
+                </camunda:inputParameter>
+                <camunda:inputParameter name="method">POST</camunda:inputParameter>
+                <camunda:inputParameter name="headers">
+                  <camunda:map>
+                    <camunda:entry key="Content-Type">application/json</camunda:entry>
+                  </camunda:map>
+                </camunda:inputParameter>
+                <camunda:inputParameter name="payload">
+                  <camunda:script scriptFormat="groovy">def names = execution.getVariable('documentNames').toString().split(',').collect { it.trim() }.findAll { it.startsWith('photo') }
+def images = names.collect { n -&gt;
+  def f = execution.getVariableTyped(n)
+  [name: n, fileName: f.filename, mimeType: f.mimeType, content: f.value.bytes.encodeBase64().toString()]
+}
+groovy.json.JsonOutput.toJson([claimNumber: execution.getVariable('claimNumber'), images: images])</camunda:script>
+                </camunda:inputParameter>
+                <camunda:outputParameter name="forensicsFinding">
+                  <camunda:script scriptFormat="groovy">if (statusCode != 200) {
+  // A finding for the claims handler without the status code; the case continues without forensic check
+  return 'Forensics service unreachable, photos without forensic check.'
+}
+def r = new groovy.json.JsonSlurper().parseText(response)
+(r.finding ?: 'no finding').toString().take(500)</camunda:script>
+                </camunda:outputParameter>
+              </camunda:inputOutput>
+              <camunda:connectorId>http-connector</camunda:connectorId>
+            </camunda:connector>
+          </bpmn:extensionElements>
+          <bpmn:incoming>Flow_boxes_forensics</bpmn:incoming>
+          <bpmn:outgoing>Flow_forensics_end</bpmn:outgoing>
+        </bpmn:serviceTask>
+        <bpmn:endEvent id="photosChecked" name="Photos checked">
+          <bpmn:incoming>Flow_forensics_end</bpmn:incoming>
+        </bpmn:endEvent>
+        <bpmn:sequenceFlow id="Flow_start_views" sourceRef="photosToCheck" targetRef="checkViews" />
+        <bpmn:sequenceFlow id="Flow_views_read" sourceRef="checkViews" targetRef="readAnswer" />
+        <bpmn:sequenceFlow id="Flow_read_mark" sourceRef="readAnswer" targetRef="markDamage" />
+        <bpmn:sequenceFlow id="Flow_mark_boxes" sourceRef="markDamage" targetRef="storeBoxes" />
+        <bpmn:sequenceFlow id="Flow_boxes_forensics" sourceRef="storeBoxes" targetRef="imageForensics" />
+        <bpmn:sequenceFlow id="Flow_forensics_end" sourceRef="imageForensics" targetRef="photosChecked" />
+        <bpmn:textAnnotation id="TextAnnotation_views">
+          <bpmn:text>viewsAnswer (local)</bpmn:text>
+        </bpmn:textAnnotation>
+        <bpmn:association id="Association_views" associationDirection="None" sourceRef="checkViews" targetRef="TextAnnotation_views" />
+        <bpmn:textAnnotation id="TextAnnotation_read">
+          <bpmn:text>missingViews
+photoFinding
+licensePlate
+photosReal</bpmn:text>
+        </bpmn:textAnnotation>
+        <bpmn:association id="Association_read" associationDirection="None" sourceRef="readAnswer" targetRef="TextAnnotation_read" />
+        <bpmn:textAnnotation id="TextAnnotation_mark">
+          <bpmn:text>damageBoxesAnswer (local)</bpmn:text>
+        </bpmn:textAnnotation>
+        <bpmn:association id="Association_mark" associationDirection="None" sourceRef="markDamage" targetRef="TextAnnotation_mark" />
+        <bpmn:textAnnotation id="TextAnnotation_boxes">
+          <bpmn:text>damageBoxes (on the case, for the UI)</bpmn:text>
+        </bpmn:textAnnotation>
+        <bpmn:association id="Association_boxes" associationDirection="None" sourceRef="storeBoxes" targetRef="TextAnnotation_boxes" />
+        <bpmn:textAnnotation id="TextAnnotation_forensics">
+          <bpmn:text>forensicsFinding</bpmn:text>
+        </bpmn:textAnnotation>
+        <bpmn:association id="Association_forensics" associationDirection="None" sourceRef="imageForensics" targetRef="TextAnnotation_forensics" />
+  </bpmn:subProcess>
+      <bpmn:userTask id="requestPhotos" name="Upload photos (customer)" camunda:formKey="embedded:deployment:forms/request-photos.html" camunda:candidateGroups="customers">
+        <bpmn:documentation>Asks the customer for the missing photos and waits until they upload one; then the photo is added. Returns receivedPhoto: the name of the new photo, or "no photo …" if the customer does not answer within 7 days or sends no file. Only call it after checkPhotos reported missing views.</bpmn:documentation>
+        <bpmn:extensionElements>
+          <camunda:inputOutput>
+            <camunda:inputParameter name="views">${toolParameter(toolCall.views, 'The missing views reported by checkPhotos, comma-separated, e.g. License plate, Damage detail', 'string')}</camunda:inputParameter>
+            <camunda:inputParameter name="customerMessage">${toolParameter(toolCall.customerMessage, 'Friendly request to the customer what to photograph and upload: polite, in English, without Markdown, at most 200 characters', 'string')}</camunda:inputParameter>
+          </camunda:inputOutput>
+          <camunda:properties>
+            <camunda:property name="adHocResultVariables" value="receivedPhoto" />
+          </camunda:properties>
+          <camunda:executionListener event="end">
+            <camunda:script scriptFormat="groovy">// The customer's task cannot bring a decision or a recommendation, and an earlier decision no longer counts after
+// the customer's answer; also when the timer ends the task
+execution.removeVariables(['decision', 'justification', 'recommendation', 'proposal'])</camunda:script>
+          </camunda:executionListener>
+          <camunda:taskListener event="create">
+            <camunda:script scriptFormat="groovy">// Task lists show which claim this is
+task.name = task.name + ': ' + (task.getVariable('claimTitle') ?: task.getVariable('claimNumber'))</camunda:script>
+          </camunda:taskListener>
+        </bpmn:extensionElements>
+        <bpmn:outgoing>Flow_request_add</bpmn:outgoing>
+      </bpmn:userTask>
+      <bpmn:scriptTask id="addPhoto" name="Add photo" scriptFormat="groovy">
+        <bpmn:documentation>Stores the uploaded photo as the next photoN and adds it to documentNames; without a JPEG or PNG image of at most 10 MB it reports "no photo …". It follows "Upload photos", so it is no tool of its own.</bpmn:documentation>
+        <bpmn:incoming>Flow_request_add</bpmn:incoming>
+        <bpmn:script>// Only a JPEG or PNG image of at most 10 MB counts as a photo; read without deserializing anything
+def newPhoto = execution.getVariableTyped('newPhoto', false)
+def maxBytes = 10 * 1024 * 1024
+byte[] bytes = newPhoto instanceof org.cibseven.bpm.engine.variable.value.FileValue
+    ? (newPhoto.value?.withStream { it.readNBytes(maxBytes + 1) } ?: new byte[0]) : new byte[0]
+def noPhoto = { reason -&gt;
+  execution.setVariable('receivedPhoto', 'no photo: ' + reason)
+  execution.removeVariable('newPhoto')
+}
+if (bytes.length == 0) {
+  // Completed without a file or with an empty one (e.g. over REST): no photoN, otherwise the next check fails
+  noPhoto('the task was completed without a file')
+  return
+}
+def signatures = [[0xFF, 0xD8, 0xFF], [0x89, 0x50, 0x4E, 0x47]]
+def image = newPhoto.mimeType in ['image/jpeg', 'image/png'] &amp;&amp; bytes.length &lt;= maxBytes &amp;&amp;
+    signatures.any { sig -&gt; bytes.length &gt;= sig.size() &amp;&amp; sig.indices.every { (bytes[it] &amp; 0xFF) == sig[it] } }
+if (!image) {
+  noPhoto('the file is not a JPEG or PNG image of at most 10 MB')
+  return
+}
+def n = ((execution.getVariable('photoCount') ?: 0) as Integer) + 1
+def name = 'photo' + n
+execution.setVariable(name, newPhoto)
+execution.setVariable('photoCount', n)
+execution.setVariable('documentNames', execution.getVariable('documentNames').toString() + ',' + name)
+execution.setVariable('receivedPhoto', name)
+execution.removeVariable('newPhoto')</bpmn:script>
+      </bpmn:scriptTask>
+      <bpmn:sequenceFlow id="Flow_request_add" sourceRef="requestPhotos" targetRef="addPhoto" />
+      <bpmn:boundaryEvent id="noPhotosWithin7Days" name="No photos within 7 days" attachedToRef="requestPhotos">
+        <bpmn:documentation>After 7 days without an answer "Upload photos" ends without a photo; the agent gets receivedPhoto "no photo …".</bpmn:documentation>
+        <bpmn:extensionElements>
+          <camunda:executionListener event="start">
+            <camunda:script scriptFormat="groovy">execution.setVariable('receivedPhoto', 'no photo: the customer did not answer within 7 days')</camunda:script>
+          </camunda:executionListener>
+        </bpmn:extensionElements>
+        <bpmn:timerEventDefinition id="TimerEventDefinition_noPhotosWithin7Days">
+          <bpmn:timeDuration xsi:type="bpmn:tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">P7D</bpmn:timeDuration>
+        </bpmn:timerEventDefinition>
+      </bpmn:boundaryEvent>
+      <bpmn:userTask id="decideCase" name="Decide claim" camunda:formKey="embedded:deployment:forms/decide-case.html" camunda:candidateGroups="handlers">
+        <bpmn:documentation>Presents the case to the claims handler for the decision. Returns decision and justification. Always call it as the last step before completeScope.</bpmn:documentation>
+        <bpmn:extensionElements>
+          <camunda:inputOutput>
+            <camunda:inputParameter name="recommendation">${toolParameter(toolCall.recommendation, 'Recommendation to the claims handler with a short justification based on photoFinding and forensicsFinding, one or two sentences', 'string')}</camunda:inputParameter>
+            <camunda:inputParameter name="proposal">${toolParameter(toolCall.proposal, 'Your proposal in one word: settle or review', 'string')}</camunda:inputParameter>
+          </camunda:inputOutput>
+          <camunda:properties>
+            <camunda:property name="adHocResultVariables" value="decision,justification" />
+            <camunda:property name="adHocBlockedWhileOthersRun" value="true" />
+          </camunda:properties>
+          <camunda:executionListener event="start">
+            <camunda:script scriptFormat="groovy">// Every presentation needs its own decision: an earlier one does not count for this one
+execution.removeVariables(['decision', 'justification'])</camunda:script>
+          </camunda:executionListener>
+          <camunda:taskListener event="create">
+            <camunda:script scriptFormat="groovy">// Task lists show which claim this is
+task.name = task.name + ': ' + (task.getVariable('claimTitle') ?: task.getVariable('claimNumber'))</camunda:script>
+          </camunda:taskListener>
+        </bpmn:extensionElements>
+      </bpmn:userTask>
+      <bpmn:textAnnotation id="TextAnnotation_checkPhotos">
+        <bpmn:text>missingViews
+licensePlate
+photosReal
+photoFinding
+forensicsFinding
+decision (removed)
+justification (removed)</bpmn:text>
+      </bpmn:textAnnotation>
+      <bpmn:association id="Association_checkPhotos" associationDirection="None" sourceRef="checkPhotos" targetRef="TextAnnotation_checkPhotos" />
+      <bpmn:textAnnotation id="TextAnnotation_requestPhotos">
+        <bpmn:text>decision (removed)
+justification (removed)
+recommendation (removed)
+proposal (removed)</bpmn:text>
+      </bpmn:textAnnotation>
+      <bpmn:association id="Association_requestPhotos" associationDirection="None" sourceRef="requestPhotos" targetRef="TextAnnotation_requestPhotos" />
+      <bpmn:textAnnotation id="TextAnnotation_noPhotos">
+        <bpmn:text>receivedPhoto</bpmn:text>
+      </bpmn:textAnnotation>
+      <bpmn:association id="Association_noPhotos" associationDirection="None" sourceRef="noPhotosWithin7Days" targetRef="TextAnnotation_noPhotos" />
+      <bpmn:textAnnotation id="TextAnnotation_addPhoto">
+        <bpmn:text>photo&lt;n&gt;
+photoCount
+documentNames
+receivedPhoto
+newPhoto (removed)</bpmn:text>
+      </bpmn:textAnnotation>
+      <bpmn:association id="Association_addPhoto" associationDirection="None" sourceRef="addPhoto" targetRef="TextAnnotation_addPhoto" />
+      <bpmn:textAnnotation id="TextAnnotation_decideCase">
+        <bpmn:text>decision (removed at start)
+justification (removed at start)</bpmn:text>
+      </bpmn:textAnnotation>
+      <bpmn:association id="Association_decideCase" associationDirection="None" sourceRef="decideCase" targetRef="TextAnnotation_decideCase" />
+    </bpmn:adHocSubProcess>
+    <bpmn:exclusiveGateway id="decisionMade" name="Decided by the claims handler?" default="Flow_not_decided">
+      <bpmn:documentation>Human in the loop, enforced by the model: the agent may end without presenting the claim (it answers with text only, or a limit ends it), or the claims handler's decision may no longer count (Check photos and Upload photos remove it when they end). Only a decision settle or review leads to the letter; anything else goes to "Decide claim" after the agent, which can be completed only with such a decision and then leads to the letter as well. Only the two "Decide claim" tasks can set it: the start removes a decision the message brings, Upload photos removes one the customer's task brings, and "Decide claim" in the agent removes an earlier one when it starts, so the decision is always the one of the newest presentation.</bpmn:documentation>
+      <bpmn:incoming>Flow_agent_end</bpmn:incoming>
+      <bpmn:outgoing>Flow_decided</bpmn:outgoing>
+      <bpmn:outgoing>Flow_not_decided</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="decideCaseAfterAgent" name="Decide claim" camunda:formKey="embedded:deployment:forms/decide-case.html" camunda:candidateGroups="handlers">
+      <bpmn:documentation>The agent ended without a decision of the claims handler: the same form as "Decide claim" in the agent, with the agent's newest recommendation if it gave one. Without a decision settle or review the listener refuses to complete the task, also over REST; the task then stays open. The letter to the customer follows.</bpmn:documentation>
+      <bpmn:extensionElements>
+        <camunda:taskListener event="complete">
+          <camunda:script scriptFormat="groovy">// After the agent only a decision of the claims handler counts: no completion without settle or review. It is read
+// on the case, where the gateway and the letter read it, not a variable set on the task only
+if (!(task.getExecution().getProcessInstance().getVariable('decision') in ['settle', 'review'])) {
+  throw new org.cibseven.bpm.engine.ProcessEngineException('Decide claim: please choose settle or review.')
+}</camunda:script>
+        </camunda:taskListener>
+        <camunda:taskListener event="create">
+          <camunda:script scriptFormat="groovy">// Recommendation and proposal only from the inputs of "Decide claim" in the agent, the newest of each; never from a
+// variable of the same name on the case
+def history = task.getProcessEngineServices().getHistoryService()
+def presented = history.createHistoricActivityInstanceQuery().processInstanceId(task.getProcessInstanceId())
+  .activityId('decideCase').list()*.id
+def newest = { name -&gt; presented ? history.createHistoricVariableInstanceQuery().processInstanceId(task.getProcessInstanceId())
+  .variableName(name).activityInstanceIdIn(presented as String[]).list().findAll { it.value }.max { it.createTime }?.value : null }
+task.setVariableLocal('recommendation', newest('recommendation')
+  ?: 'The agent ended without presenting the case for a decision and made no proposal. Check the findings and decide.')
+task.setVariableLocal('proposal', newest('proposal') ?: '')</camunda:script>
+        </camunda:taskListener>
+        <camunda:taskListener event="create">
+          <camunda:script scriptFormat="groovy">// Task lists show which claim this is
+task.name = task.name + ': ' + (task.getVariable('claimTitle') ?: task.getVariable('claimNumber'))</camunda:script>
+        </camunda:taskListener>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_not_decided</bpmn:incoming>
+      <bpmn:outgoing>Flow_decided_after_agent</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="writeCustomerLetter" name="Write letter to customer" camunda:asyncBefore="true">
+      <bpmn:documentation>AI connector of CIB seven without tools: writes the letter to the customer after the decision. A fixed step, not a tool of the agent, so that every claim ends with a letter. The model gets only the name, claim number, date of damage, vehicle, the customer's description and the decision; no internal findings and no justification of the claims handler. The engine's model, like the agent's. In this example the letter is not sent.</bpmn:documentation>
+      <bpmn:extensionElements>
+        <camunda:failedJobRetryTimeCycle>R2/PT5S</camunda:failedJobRetryTimeCycle>
+        <camunda:connector>
+          <camunda:inputOutput>
+            <camunda:inputParameter name="agentName">Customer letter</camunda:inputParameter>
+            <camunda:inputParameter name="message">
+              <camunda:script scriptFormat="groovy">def caseData = [:]
+try { caseData = new groovy.json.JsonSlurper().parseText((execution.getVariable('caseData') ?: '{}').toString()) } catch (Exception e) { caseData = [:] }
+def settled = execution.getVariable('decision') == 'settle'
+['Customer name: ' + (caseData.policyHolder ?: 'unknown'),
+ 'Claim number: ' + execution.getVariable('claimNumber'),
+ 'Date of damage: ' + (caseData.damageDate ?: 'unknown'),
+ 'Vehicle: ' + (caseData.vehicle ?: 'unknown'),
+ "Customer's description: " + (execution.getVariable('description') ?: ''),
+ 'Decision: ' + (settled ? 'Settlement. The insurance covers the damage.' : 'Further review. The damage will be examined more closely before any settlement.')
+].join('\n').toString()</camunda:script>
+            </camunda:inputParameter>
+            <camunda:inputParameter name="instruction">You write a short letter from a motor insurance company to the customer about the claim they reported.
+- English, polite and factual, without Markdown, at most 600 characters.
+- Start with "Dear", the customer's full name and a comma.
+- State the claim number and refer briefly to the customer's description (half a sentence).
+- For settlement: the insurance covers the damage and will be in touch about the next steps. Do not mention amounts or deadlines.
+- For further review: the damage is being examined more closely, and the insurance will be in touch afterwards. Give no reason and write nothing about covering, settling or paying.
+- Never mention internal checks or findings: no image forensics, no editing of photos, no suspicion, no license plate, no AI.
+- Close with "Kind regards" and, on the next line, "Your Motor Insurance".
+- Do not invent anything that is not in the details given.
+Answer only with the text of the letter.</camunda:inputParameter>
+            <camunda:inputParameter name="instructionMode">replace</camunda:inputParameter>
+            <camunda:outputParameter name="customerLetterDraft">${output}</camunda:outputParameter>
+          </camunda:inputOutput>
+          <camunda:connectorId>cibseven-ai-agent</camunda:connectorId>
+        </camunda:connector>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_merge_letter</bpmn:incoming>
+      <bpmn:outgoing>Flow_write_check</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:scriptTask id="checkCustomerLetter" name="Check letter" scriptFormat="groovy">
+      <bpmn:documentation>A fixed rule instead of AI, conservative: when in doubt the standard letter is used. The AI draft is kept only if it starts with "Dear ", names the claim number, has at most 1500 characters and contains none of these: words for internal findings (forensics, edited or manipulated photos, tampering, irregularities, discrepancies, inconsistent, authenticity, fraud, suspicion, the license plate, generated or rendered pictures, an expert assessment) or for AI (AI, artificial intelligence, language model); an amount (a currency symbol, a currency code in capitals such as EUR, a currency word such as euros, a number with thousand separators or two decimals); and, while the claim goes to review, a promise (cover, settle, pay, reimburse, approve and the like). Otherwise a standard text is used. Words and patterns, no check of the meaning: a plain number such as 900 is not taken for an amount, and a harmless sentence with one of the words leads to the standard letter. A letter written by the AI gets the note that it was written with the support of AI; customerLetterByAi tells the screens which case applies.</bpmn:documentation>
+      <bpmn:incoming>Flow_write_check</bpmn:incoming>
+      <bpmn:outgoing>Flow_check_end</bpmn:outgoing>
+      <bpmn:script>def draft = (execution.getVariable('customerLetterDraft') ?: '').toString().trim()
+def caseData = [:]
+try { caseData = new groovy.json.JsonSlurper().parseText((execution.getVariable('caseData') ?: '{}').toString()) } catch (Exception e) { caseData = [:] }
+def name = (caseData.policyHolder ?: '').toString().trim()
+def nr = (execution.getVariable('claimNumber') ?: '').toString()
+def settled = execution.getVariable('decision') == 'settle'
+// Words and patterns, no check of the meaning: when in doubt, the standard letter. Each list is joined into one
+// regular expression. Internal findings, in any letter, ignoring case:
+def internalFindings = [
+  // image forensics and editing of photos
+  /forensic/, /traces? of (\w+ )?(editing|manipulation)/, /(subsequent|later) (editing|manipulation)/, /editing traces/,
+  /(subsequently|later|digitally) (edited|modified)/, /(image|photo) editing/, /(edited|modified|doctored|retouched) (photo|image|picture)/,
+  /(photo|image|picture)s? (was |were |is |are |has been |have been )?(subsequently |later )?(edited|modified|doctored|retouched)/,
+  /photomontage/, /photoshop/, /manipul/, /tamper/, /\baltered\b/,
+  // doubts about the photos or the claim
+  /irregular/, /discrepan/, /inconsisten/, /authentic/, /fraud/, /suspic/, /suspect/, /fake/, /forged/, /forgery/, /falsif/,
+  /counterfeit/,
+  // the license plate
+  /\bplates?\b/, /registration (number|mark)/,
+  // AI ("AI" in capitals only, so that a name such as Ai does not count)
+  /language model/, /artificial intelligence/, /machine learning/, /(?-i:\bAI\b)/, /\bA\.I\./,
+  // generated or rendered pictures, the expert assessment
+  /generated/, /\brender(s|ed|ing|ings)?\b/, /expert (assessment|report|opinion)/]
+// Amounts, in any letter. Currency codes in capitals only, so that a name such as Aud does not count
+def currencyCodes = ['EUR', 'USD', 'GBP', 'CHF', 'JPY', 'CNY', 'CAD', 'AUD', 'NZD', 'SEK', 'NOK', 'DKK', 'PLN', 'CZK', 'HUF', 'INR', 'ZAR']
+def currencyWords = ['euros?', 'dollars?', 'pounds?', 'francs?', 'cents?', 'yen', 'kronor', 'kroner', 'zloty']
+def amounts = [
+  /\p{Sc}/,                                                           // a currency symbol: €, $, £ …
+  /\b(${currencyCodes.join('|')})\b/,
+  /(?i:\b(${currencyWords.join('|')})\b)/,
+  /(?&lt;![\d.,])\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?(?![\d.,]*\d)/,   // thousand separators: 1,250 or 1.250,00 (not 17.11.2026)
+  /(?&lt;![\d.,])\d+[.,]\d{2}(?![.,]?\d)/,                              // two decimals: 900.00
+  /\d[.,][-–]/]                                                       // a dash for the decimals: 1250,-
+// Promises, only while the case goes to review, ignoring case
+def promises = [/\bcover(s|ed|ing|age)?\b/, /\bsettl(e|es|ed|ing|ement|ements)\b/, /\bpa(y|id)/, /reimburs/, /refund/, /\btransfer/,
+  /compensat/, /\bapprov/, /\baccept/, /\bgrant/, /indemni/, /\bcare of\b/, /\bin principle\b/, /\bcosts?\b/, /\bexpenses?\b/]
+def internal = ~('(?i)' + internalFindings.join('|'))
+def amount = ~(amounts.join('|'))
+def promise = ~('(?i)' + promises.join('|'))
+// A letter to this customer about this claim: salutation and claim number
+boolean letter = draft.startsWith('Dear ') &amp;&amp; nr &amp;&amp; draft.contains(nr)
+boolean byAi = draft &amp;&amp; draft.length() &lt;= 1500 &amp;&amp; letter &amp;&amp; !(draft =~ internal) &amp;&amp; !(draft =~ amount) &amp;&amp; (settled || !(draft =~ promise))
+String text
+if (byAi) {
+  text = draft + '\n\nThis letter was written with the support of AI.'
+} else {
+  text = ((name ? 'Dear ' + name : 'Dear customer') + ',\n\nthank you for reporting claim ' + nr + '. '
+    + (settled ? 'We will cover the damage and will be in touch shortly with the next steps.'
+               : 'We are examining your claim more closely and will be in touch as soon as the review is complete.')
+    + '\n\nKind regards\nYour Motor Insurance').toString()
+}
+execution.setVariable('customerLetter', text)
+execution.setVariable('customerLetterByAi', byAi)
+execution.removeVariable('customerLetterDraft')</bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:endEvent id="claimHandled" name="Claim handled">
+      <bpmn:incoming>Flow_check_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="Flow_start_agent" sourceRef="claimReported" targetRef="claimAgent" />
+    <bpmn:sequenceFlow id="Flow_agent_end" sourceRef="claimAgent" targetRef="decisionMade" />
+    <bpmn:sequenceFlow id="Flow_decided" name="yes" sourceRef="decisionMade" targetRef="letterMerge">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">${execution.getVariable('decision') == 'settle' || execution.getVariable('decision') == 'review'}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_not_decided" name="no" sourceRef="decisionMade" targetRef="decideCaseAfterAgent" />
+    <bpmn:sequenceFlow id="Flow_decided_after_agent" sourceRef="decideCaseAfterAgent" targetRef="letterMerge" />
+    <bpmn:exclusiveGateway id="letterMerge">
+      <bpmn:documentation>Joins the two paths to the letter: with a decision in the agent, and through "Decide claim" after the agent. It checks nothing itself; the gateway before it and the listener of the task do.</bpmn:documentation>
+      <bpmn:incoming>Flow_decided</bpmn:incoming>
+      <bpmn:incoming>Flow_decided_after_agent</bpmn:incoming>
+      <bpmn:outgoing>Flow_merge_letter</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:sequenceFlow id="Flow_merge_letter" sourceRef="letterMerge" targetRef="writeCustomerLetter" />
+    <bpmn:sequenceFlow id="Flow_write_check" sourceRef="writeCustomerLetter" targetRef="checkCustomerLetter" />
+    <bpmn:sequenceFlow id="Flow_check_end" sourceRef="checkCustomerLetter" targetRef="claimHandled" />
+    <bpmn:group id="Group_1tdd4h9" categoryValueRef="CategoryValue_0gk7ry5" />
+    <bpmn:group id="Group_1hw0ro3" categoryValueRef="CategoryValue_0lvdxbi" />
+    <bpmn:group id="Group_0plxx9u" categoryValueRef="CategoryValue_0buzjiy" />
+    <bpmn:group id="Group_decideAfterAgent" categoryValueRef="CategoryValue_0buzjiy" />
+    <bpmn:group id="Group_customerLetter" categoryValueRef="CategoryValue_customerLetter" />
+    <bpmn:textAnnotation id="TextAnnotation_decideCaseAfterAgent">
+      <bpmn:text>Only when the agent ends without a valid decision:
+– it does not present the claim (text only or a limit)
+– photos checked again or requested after the decision
+– the presentation in the agent ended without a decision
+Completes only with settle or review</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:association id="Association_decideCaseAfterAgent" associationDirection="None" sourceRef="decideCaseAfterAgent" targetRef="TextAnnotation_decideCaseAfterAgent" />
+    <bpmn:textAnnotation id="TextAnnotation_start">
+      <bpmn:text>claimNumber
+description
+caseData
+claimReport (PDF)
+photo1 … photoN
+photoCount
+documentNames
+decision (removed)
+justification (removed)
+recommendation (removed)
+proposal (removed)</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:association id="Association_start" associationDirection="None" sourceRef="claimReported" targetRef="TextAnnotation_start" />
+    <bpmn:textAnnotation id="TextAnnotation_agent">
+      <bpmn:text>agentOutput
+agentOutput_outcome</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:association id="Association_agent" associationDirection="None" sourceRef="claimAgent" targetRef="TextAnnotation_agent" />
+    <bpmn:textAnnotation id="TextAnnotation_writeLetter">
+      <bpmn:text>customerLetterDraft (temporary)</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:association id="Association_writeLetter" associationDirection="None" sourceRef="writeCustomerLetter" targetRef="TextAnnotation_writeLetter" />
+    <bpmn:textAnnotation id="TextAnnotation_checkLetter">
+      <bpmn:text>customerLetter
+customerLetterByAi
+customerLetterDraft (removed)</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:association id="Association_checkLetter" associationDirection="None" sourceRef="checkCustomerLetter" targetRef="TextAnnotation_checkLetter" />
+  </bpmn:process>
+  <bpmn:category id="Category_001iuvw">
+    <bpmn:categoryValue id="CategoryValue_0gk7ry5" value="AI services" />
+  </bpmn:category>
+  <bpmn:category id="Category_0nyrtb8">
+    <bpmn:categoryValue id="CategoryValue_0lvdxbi" value="Customer" />
+  </bpmn:category>
+  <bpmn:category id="Category_0qy6mvc">
+    <bpmn:categoryValue id="CategoryValue_0buzjiy" value="Claims handler" />
+  </bpmn:category>
+  <bpmn:category id="Category_customerLetter">
+    <bpmn:categoryValue id="CategoryValue_customerLetter" value="Letter to the customer" />
+  </bpmn:category>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_claimHandling">
+    <bpmndi:BPMNPlane id="BPMNPlane_claimHandling" bpmnElement="claim-handling">
+      <bpmndi:BPMNShape id="Shape_claimReported" bpmnElement="claimReported">
+        <dc:Bounds x="142" y="282" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="124" y="258" width="73" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_claimHandled" bpmnElement="claimHandled">
+        <dc:Bounds x="1802" y="282" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1785" y="325" width="70" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_writeCustomerLetter" bpmnElement="writeCustomerLetter">
+        <dc:Bounds x="1500" y="260" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_checkCustomerLetter" bpmnElement="checkCustomerLetter">
+        <dc:Bounds x="1650" y="260" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Group_customerLetter" bpmnElement="Group_customerLetter" bioc:stroke="#0d4372" bioc:fill="#bbdefb" color:background-color="#bbdefb" color:border-color="#0d4372">
+        <dc:Bounds x="1470" y="210" width="310" height="170" />
+        <bpmndi:BPMNLabel color:color="#0d4372">
+          <dc:Bounds x="1569" y="217" width="113" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_claimAgent" bpmnElement="claimAgent" isExpanded="true">
+        <dc:Bounds x="250" y="150" width="850" height="370" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_decideCase" bpmnElement="decideCase">
+        <dc:Bounds x="900" y="260" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_noPhotosWithin7Days" bpmnElement="noPhotosWithin7Days">
+        <dc:Bounds x="602" y="322" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="642" y="348" width="66" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_requestPhotos" bpmnElement="requestPhotos">
+        <dc:Bounds x="570" y="260" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_addPhoto" bpmnElement="addPhoto">
+        <dc:Bounds x="710" y="260" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_checkPhotos" bpmnElement="checkPhotos" isExpanded="false">
+        <dc:Bounds x="350" y="260" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_start" bpmnElement="TextAnnotation_start" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
+        <dc:Bounds x="95" y="470" width="150" height="168" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_agent" bpmnElement="TextAnnotation_agent" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
+        <dc:Bounds x="270" y="64" width="150" height="44" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_checkPhotos" bpmnElement="TextAnnotation_checkPhotos" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
+        <dc:Bounds x="310" y="400" width="150" height="114" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_requestPhotos" bpmnElement="TextAnnotation_requestPhotos" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
+        <dc:Bounds x="465" y="400" width="150" height="72" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_noPhotos" bpmnElement="TextAnnotation_noPhotos" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
+        <dc:Bounds x="590" y="485" width="100" height="30" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_addPhoto" bpmnElement="TextAnnotation_addPhoto" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
+        <dc:Bounds x="710" y="400" width="150" height="86" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_decideCase" bpmnElement="TextAnnotation_decideCase" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
+        <dc:Bounds x="890" y="400" width="190" height="44" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_writeLetter" bpmnElement="TextAnnotation_writeLetter" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
+        <dc:Bounds x="1440" y="120" width="210" height="30" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_checkLetter" bpmnElement="TextAnnotation_checkLetter" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
+        <dc:Bounds x="1620" y="400" width="200" height="58" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Edge_Flow_request_add" bpmnElement="Flow_request_add">
+        <di:waypoint x="670" y="300" />
+        <di:waypoint x="710" y="300" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_start_agent" bpmnElement="Flow_start_agent">
+        <di:waypoint x="178" y="300" />
+        <di:waypoint x="250" y="300" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_agent_end" bpmnElement="Flow_agent_end">
+        <di:waypoint x="1100" y="300" />
+        <di:waypoint x="1135" y="300" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="Shape_decisionMade" bpmnElement="decisionMade" isMarkerVisible="true">
+        <dc:Bounds x="1135" y="275" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1115" y="238" width="90" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Edge_Flow_decided" bpmnElement="Flow_decided">
+        <di:waypoint x="1185" y="300" />
+        <di:waypoint x="1405" y="300" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1286" y="282" width="18" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_not_decided" bpmnElement="Flow_not_decided">
+        <di:waypoint x="1160" y="325" />
+        <di:waypoint x="1160" y="450" />
+        <di:waypoint x="1230" y="450" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1168" y="383" width="13" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="Shape_decideCaseAfterAgent" bpmnElement="decideCaseAfterAgent">
+        <dc:Bounds x="1230" y="410" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Edge_Flow_decided_after_agent" bpmnElement="Flow_decided_after_agent">
+        <di:waypoint x="1330" y="450" />
+        <di:waypoint x="1430" y="450" />
+        <di:waypoint x="1430" y="325" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="Shape_letterMerge" bpmnElement="letterMerge" isMarkerVisible="true">
+        <dc:Bounds x="1405" y="275" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Edge_Flow_merge_letter" bpmnElement="Flow_merge_letter">
+        <di:waypoint x="1455" y="300" />
+        <di:waypoint x="1500" y="300" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_decideCaseAfterAgent" bpmnElement="TextAnnotation_decideCaseAfterAgent" bioc:stroke="#1e88e5" bioc:fill="#bbdefb" color:background-color="#bbdefb" color:border-color="#1e88e5">
+        <dc:Bounds x="1205" y="530" width="330" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Edge_Association_decideCaseAfterAgent" bpmnElement="Association_decideCaseAfterAgent">
+        <di:waypoint x="1280" y="490" />
+        <di:waypoint x="1280" y="530" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="Shape_Group_decideAfterAgent" bpmnElement="Group_decideAfterAgent" bioc:stroke="#0d4372" bioc:fill="#bbdefb" color:background-color="#bbdefb" color:border-color="#0d4372">
+        <dc:Bounds x="1205" y="375" width="150" height="135" />
+        <bpmndi:BPMNLabel color:color="#0d4372">
+          <dc:Bounds x="1242" y="382" width="75" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Edge_Flow_write_check" bpmnElement="Flow_write_check">
+        <di:waypoint x="1600" y="300" />
+        <di:waypoint x="1650" y="300" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_check_end" bpmnElement="Flow_check_end">
+        <di:waypoint x="1750" y="300" />
+        <di:waypoint x="1802" y="300" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Association_start" bpmnElement="Association_start">
+        <di:waypoint x="160" y="318" />
+        <di:waypoint x="160" y="470" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Association_agent" bpmnElement="Association_agent">
+        <di:waypoint x="320" y="150" />
+        <di:waypoint x="320" y="108" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Association_checkPhotos" bpmnElement="Association_checkPhotos">
+        <di:waypoint x="400" y="340" />
+        <di:waypoint x="400" y="400" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Association_requestPhotos" bpmnElement="Association_requestPhotos">
+        <di:waypoint x="585" y="340" />
+        <di:waypoint x="585" y="400" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Association_decideCase" bpmnElement="Association_decideCase">
+        <di:waypoint x="950" y="340" />
+        <di:waypoint x="950" y="400" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Association_noPhotos" bpmnElement="Association_noPhotos">
+        <di:waypoint x="620" y="358" />
+        <di:waypoint x="620" y="485" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Association_addPhoto" bpmnElement="Association_addPhoto">
+        <di:waypoint x="760" y="340" />
+        <di:waypoint x="760" y="400" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Association_writeLetter" bpmnElement="Association_writeLetter">
+        <di:waypoint x="1530" y="260" />
+        <di:waypoint x="1530" y="150" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Association_checkLetter" bpmnElement="Association_checkLetter">
+        <di:waypoint x="1700" y="340" />
+        <di:waypoint x="1700" y="400" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="Group_1tdd4h9_di" bpmnElement="Group_1tdd4h9" bioc:stroke="#0d4372" bioc:fill="#bbdefb" color:background-color="#bbdefb" color:border-color="#0d4372">
+        <dc:Bounds x="280" y="210" width="230" height="170" />
+        <bpmndi:BPMNLabel color:color="#0d4372">
+          <dc:Bounds x="367" y="217" width="57" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BPMNShape_123b2xw" bpmnElement="Group_0plxx9u" bioc:stroke="#0d4372" bioc:fill="#bbdefb" color:background-color="#bbdefb" color:border-color="#0d4372">
+        <dc:Bounds x="865" y="210" width="185" height="170" />
+        <bpmndi:BPMNLabel color:color="#0d4372">
+          <dc:Bounds x="920" y="217" width="75" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BPMNShape_0nopmyc" bpmnElement="Group_1hw0ro3" bioc:stroke="#0d4372" bioc:fill="#bbdefb" color:background-color="#bbdefb" color:border-color="#0d4372">
+        <dc:Bounds x="535" y="210" width="305" height="170" />
+        <bpmndi:BPMNLabel color:color="#0d4372">
+          <dc:Bounds x="664" y="217" width="49" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_checkPhotos">
+    <bpmndi:BPMNPlane id="BPMNPlane_checkPhotos" bpmnElement="checkPhotos">
+      <bpmndi:BPMNShape id="Shape_photosToCheck" bpmnElement="photosToCheck">
+        <dc:Bounds x="152" y="182" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="130" y="225" width="81" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_checkViews" bpmnElement="checkViews">
+        <dc:Bounds x="240" y="160" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_readAnswer" bpmnElement="readAnswer">
+        <dc:Bounds x="400" y="160" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_markDamage" bpmnElement="markDamage">
+        <dc:Bounds x="560" y="160" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_storeBoxes" bpmnElement="storeBoxes">
+        <dc:Bounds x="720" y="160" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_imageForensics" bpmnElement="imageForensics">
+        <dc:Bounds x="880" y="160" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_photosChecked" bpmnElement="photosChecked">
+        <dc:Bounds x="1042" y="182" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1021" y="225" width="78" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_mark" bpmnElement="TextAnnotation_mark" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
+        <dc:Bounds x="530" y="60" width="180" height="30" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_boxes" bpmnElement="TextAnnotation_boxes" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
+        <dc:Bounds x="690" y="300" width="270" height="30" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_views" bpmnElement="TextAnnotation_views" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
+        <dc:Bounds x="230" y="60" width="160" height="30" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_read" bpmnElement="TextAnnotation_read" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
+        <dc:Bounds x="390" y="300" width="190" height="86" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_forensics" bpmnElement="TextAnnotation_forensics" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
+        <dc:Bounds x="880" y="60" width="120" height="30" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Edge_Flow_start_views" bpmnElement="Flow_start_views">
+        <di:waypoint x="188" y="200" />
+        <di:waypoint x="240" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_views_read" bpmnElement="Flow_views_read">
+        <di:waypoint x="340" y="200" />
+        <di:waypoint x="400" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_read_mark" bpmnElement="Flow_read_mark">
+        <di:waypoint x="500" y="200" />
+        <di:waypoint x="560" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_mark_boxes" bpmnElement="Flow_mark_boxes">
+        <di:waypoint x="660" y="200" />
+        <di:waypoint x="720" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_boxes_forensics" bpmnElement="Flow_boxes_forensics">
+        <di:waypoint x="820" y="200" />
+        <di:waypoint x="880" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_forensics_end" bpmnElement="Flow_forensics_end">
+        <di:waypoint x="980" y="200" />
+        <di:waypoint x="1042" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Association_mark" bpmnElement="Association_mark">
+        <di:waypoint x="610" y="160" />
+        <di:waypoint x="610" y="90" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Association_boxes" bpmnElement="Association_boxes">
+        <di:waypoint x="770" y="240" />
+        <di:waypoint x="770" y="300" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Association_views" bpmnElement="Association_views">
+        <di:waypoint x="290" y="160" />
+        <di:waypoint x="290" y="90" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Association_read" bpmnElement="Association_read">
+        <di:waypoint x="450" y="240" />
+        <di:waypoint x="450" y="300" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Association_forensics" bpmnElement="Association_forensics">
+        <di:waypoint x="930" y="160" />
+        <di:waypoint x="930" y="90" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

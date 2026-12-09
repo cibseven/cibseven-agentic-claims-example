@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" xmlns:bioc="http://bpmn.io/schema/bpmn/biocolor/1.0" xmlns:color="http://www.omg.org/spec/BPMN/non-normative/color/1.0" id="Definitions_my_claim" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:process id="my-claim" name="My claim" isExecutable="true" camunda:historyTimeToLive="1" camunda:isStartableInTasklist="false">
+    <bpmn:documentation>The customer's own view of a claim: where it stands and, at the end, the letter. Started by claim-handling with the same business key; it closes only after the claim ended.</bpmn:documentation>
+    <bpmn:startEvent id="claimOpened" name="Claim opened">
+      <bpmn:documentation>Started by the start listener of claim-handling (RuntimeService, key my-claim) with caseId and claimNumber.</bpmn:documentation>
+      <bpmn:outgoing>Flow_opened_myClaim</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="myClaim" name="My claim" camunda:formKey="embedded:deployment:forms/my-claim.html" camunda:candidateGroups="customers">
+      <bpmn:documentation>The customer follows the claim and reads the letter. Completing the task closes it; that is refused while the claim still runs.</bpmn:documentation>
+      <bpmn:extensionElements>
+        <camunda:taskListener event="complete">
+          <camunda:script scriptFormat="groovy">// Closed only after the claim ended; a claim deleted with its history does not hold it up
+def caseId = task.getVariable('caseId')
+def history = task.getProcessEngineServices().getHistoryService()
+def handled = caseId ? history.createHistoricProcessInstanceQuery().processInstanceId(caseId.toString()).singleResult() : null
+if (handled != null &amp;&amp; handled.getEndTime() == null) {
+  throw new IllegalStateException('The claim is still being handled: "My claim" closes after the letter.')
+}</camunda:script>
+        </camunda:taskListener>
+        <camunda:taskListener event="create">
+          <camunda:script scriptFormat="groovy">// Task lists show which claim this is
+task.name = task.name + ': ' + (task.getVariable('claimTitle') ?: task.getVariable('claimNumber'))</camunda:script>
+        </camunda:taskListener>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_opened_myClaim</bpmn:incoming>
+      <bpmn:outgoing>Flow_myClaim_closed</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:endEvent id="claimClosed" name="Claim closed by the customer">
+      <bpmn:incoming>Flow_myClaim_closed</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="Flow_opened_myClaim" sourceRef="claimOpened" targetRef="myClaim" />
+    <bpmn:sequenceFlow id="Flow_myClaim_closed" sourceRef="myClaim" targetRef="claimClosed" />
+    <bpmn:textAnnotation id="TextAnnotation_start">
+      <bpmn:text>caseId
+claimNumber</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:association id="Association_start" associationDirection="None" sourceRef="claimOpened" targetRef="TextAnnotation_start" />
+    <bpmn:textAnnotation id="TextAnnotation_customer">
+      <bpmn:text>The customer channel is simulated: the Customer page of the application, or this task in the webclient.</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:association id="Association_customer" associationDirection="None" sourceRef="myClaim" targetRef="TextAnnotation_customer" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_myClaim">
+    <bpmndi:BPMNPlane id="BPMNPlane_myClaim" bpmnElement="my-claim">
+      <bpmndi:BPMNShape id="Shape_claimOpened" bpmnElement="claimOpened">
+        <dc:Bounds x="302" y="182" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="287" y="225" width="67" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_myClaim" bpmnElement="myClaim">
+        <dc:Bounds x="390" y="160" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_claimClosed" bpmnElement="claimClosed">
+        <dc:Bounds x="542" y="182" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="520" y="225" width="81" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_start" bpmnElement="TextAnnotation_start" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
+        <dc:Bounds x="260" y="80" width="110" height="44" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_customer" bpmnElement="TextAnnotation_customer" bioc:stroke="#1e88e5" bioc:fill="#bbdefb" color:background-color="#bbdefb" color:border-color="#1e88e5">
+        <dc:Bounds x="390" y="290" width="220" height="70" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Edge_Flow_opened_myClaim" bpmnElement="Flow_opened_myClaim">
+        <di:waypoint x="338" y="200" />
+        <di:waypoint x="390" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_myClaim_closed" bpmnElement="Flow_myClaim_closed">
+        <di:waypoint x="490" y="200" />
+        <di:waypoint x="542" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Association_start" bpmnElement="Association_start">
+        <di:waypoint x="320" y="182" />
+        <di:waypoint x="315" y="124" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Association_customer" bpmnElement="Association_customer">
+        <di:waypoint x="440" y="240" />
+        <di:waypoint x="440" y="290" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

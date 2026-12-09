@@ -1,0 +1,1039 @@
+/* How it works: the first screen (three zones from left to right: customer, insurer,
+   AI services; CIB seven as the dark center) and below it two bands, each one screen high:
+   how the AI agent works and the comparison of the two BPMN models. Light theme only. */
+:root {
+  --bg: #FFFFFF;
+  --surface: #FFFFFF;
+  --ink: #13212F;
+  --ink2: #34475A;
+  --muted: #5A6B7C;
+  --line: #CFD9E3;
+  --red: #E11E19;
+  --human: #2F5A92;
+  --human-soft: #E3EBF6;
+  --z-human: #E9F0F9;
+  --ai: #0A7C70;
+  --ai-dark: #076358;
+  --ai-soft: #DCF1ED;
+  --z-ai: #E2F3EF;
+  --ai-glow: #8ED6CA;
+  --sys: #4D6278;
+  --sys-soft: #E7ECF2;
+  --z-sys: #EDF1F5;
+  --hub: #3E5266;
+  --hub-2: #56697E;
+  --hub-ink: #FFFFFF;
+  --hub-sub: #D3DCE6;
+  --bar: #4D6278;
+  --bar-ink: #FFFFFF;
+  --bar-line: rgba(255, 255, 255, .5);
+  --shadow: rgba(19, 33, 47, .18);
+  --paper: #F4F7FA;
+  --rule: #9A5B0C;
+  --rule-soft: #FBEFD9;
+  --font: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  color-scheme: light;
+}
+* {
+  box-sizing: border-box;
+}
+.sprite {
+  position: absolute;
+}
+html {
+  scroll-behavior: smooth;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font);
+}
+p {
+  margin: 0;
+}
+button {
+  font: inherit;
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 2px solid var(--red);
+  outline-offset: 2px;
+}
+
+/* First screen: top bar, heading, diagram, link to the agent band, footer */
+.screen {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 640px;
+  display: flex;
+  flex-direction: column;
+}
+.wrap {
+  width: 100%;
+  max-width: 1640px;
+  margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.topbar {
+  background: var(--bar);
+  color: var(--bar-ink);
+  font-size: 13px;
+  flex: none;
+}
+.topbar .wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  justify-content: space-between;
+  align-items: center;
+  padding-block: 6px;
+}
+.topbar b {
+  font-weight: 600;
+}
+.head {
+  flex: none;
+}
+.head .wrap {
+  padding-block: 20px 2px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px 32px;
+}
+h1 {
+  margin: 0;
+  font-size: clamp(28px, 3.2vw, 44px);
+  line-height: 1.1;
+  font-weight: 600;
+  letter-spacing: -.01em;
+}
+.sub {
+  margin-top: 8px;
+  font-size: clamp(16px, 1.45vw, 20px);
+  color: var(--muted);
+  max-width: 70ch;
+  text-wrap: balance;
+}
+.screen-next {
+  flex: none;
+}
+.screen-next .wrap {
+  display: flex;
+  justify-content: center;
+  padding-block: 4px 2px;
+}
+.cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--sys-soft);
+  color: var(--ink2);
+  border: 1px solid var(--line);
+  text-decoration: none;
+  font-size: 15px;
+  font-weight: 600;
+  padding: 7px 16px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.cta:hover {
+  border-color: var(--sys);
+  color: var(--ink);
+}
+.cta .arrow {
+  font-size: 16px;
+  line-height: 1;
+}
+.stage {
+  flex: 1 1 auto;
+  min-height: 360px;
+}
+.stage .wrap {
+  height: 100%;
+  position: relative;
+  padding-block: 8px;
+}
+svg.ov {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.foot {
+  flex: none;
+}
+.foot .wrap {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 24px;
+  padding-block: 6px 16px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.foot a {
+  color: var(--ink2);
+  font-weight: 600;
+}
+
+/* Zones */
+.zone rect {
+  stroke: none;
+}
+.zone.human rect {
+  fill: var(--z-human);
+}
+.zone.sys rect {
+  fill: var(--z-sys);
+}
+.zone.ai rect {
+  fill: var(--z-ai);
+}
+.zone .zt {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: .12em;
+}
+.zone.human .zt {
+  fill: var(--human);
+}
+.zone.sys .zt {
+  fill: var(--sys);
+}
+.zone.ai .zt {
+  fill: var(--ai);
+}
+.zone .zs {
+  font-size: 14px;
+  fill: var(--muted);
+}
+
+/* Background drawings */
+.ill {
+  opacity: .3;
+  pointer-events: none;
+}
+.ill * {
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ill.h * {
+  fill: var(--human-soft);
+  stroke: var(--human);
+}
+.ill.a * {
+  fill: var(--ai-soft);
+  stroke: var(--ai);
+}
+.ill g {
+  fill: none;
+}
+.ill .o {
+  fill: none;
+}
+.ill .w {
+  fill: var(--surface);
+}
+.ill .d {
+  stroke-dasharray: 5 6;
+}
+
+/* Flows */
+.fl {
+  fill: none;
+  stroke-width: 3.5;
+  stroke-linecap: round;
+}
+.fl.human {
+  stroke: var(--human);
+}
+.fl.ai {
+  stroke: var(--ai);
+}
+.fl.sys {
+  stroke: var(--sys);
+}
+.hd.human {
+  fill: var(--human);
+}
+.hd.ai {
+  fill: var(--ai);
+}
+.hd.sys {
+  fill: var(--sys);
+}
+.fx {
+  font-size: 15px;
+  font-weight: 600;
+  fill: var(--ink2);
+}
+
+/* Boxes */
+.nd {
+  cursor: pointer;
+  outline: none;
+}
+.nd rect.box {
+  fill: var(--surface);
+  stroke-width: 2.5;
+}
+.nd.human rect.box {
+  stroke: var(--human);
+}
+.nd.ai rect.box {
+  stroke: var(--ai);
+}
+.nd.sys rect.box {
+  stroke: var(--sys);
+}
+.nd.human .cbg {
+  fill: var(--human-soft);
+}
+.nd.ai .cbg {
+  fill: var(--ai-soft);
+}
+.nd.sys .cbg {
+  fill: var(--sys-soft);
+}
+.nd.human .ic {
+  color: var(--human);
+}
+.nd.ai .ic {
+  color: var(--ai);
+}
+.nd.sys .ic {
+  color: var(--sys);
+}
+.nd .t {
+  font-size: 21px;
+  font-weight: 600;
+  fill: var(--ink);
+}
+.nd .s {
+  font-size: 15px;
+  fill: var(--muted);
+}
+.nd:hover rect.box,
+.nd:focus-visible rect.box {
+  stroke: var(--red);
+}
+.hitl rect {
+  fill: var(--human-soft);
+}
+.hitl text {
+  font-size: 12px;
+  font-weight: 700;
+  fill: var(--human);
+}
+.hub rect.box {
+  fill: var(--hub);
+  stroke: var(--hub);
+  stroke-width: 3;
+}
+.hub .cbg {
+  fill: var(--hub-2);
+}
+.hub .ic {
+  color: var(--hub-ink);
+}
+.hub .t {
+  font-size: 28px;
+  font-weight: 700;
+  fill: var(--hub-ink);
+}
+.hub .s {
+  fill: var(--hub-sub);
+}
+.hub .pill rect {
+  fill: var(--hub-2);
+}
+.hub .pill.agent {
+  cursor: pointer;
+}
+.hub .pill.agent rect {
+  fill: var(--ai);
+  stroke: var(--ai-glow);
+  stroke-width: 3;
+}
+.hub .pill.agent:hover rect {
+  stroke: var(--hub-ink);
+}
+.hub .pt {
+  font-size: 18px;
+  font-weight: 600;
+  fill: var(--hub-ink);
+}
+.hub .ps {
+  font-size: 13px;
+  fill: var(--hub-sub);
+}
+.hub .pill.agent .ps {
+  fill: var(--hub-ink);
+}
+.hub .pill .ic {
+  color: var(--hub-ink);
+}
+
+/* Tooltips */
+.tip {
+  position: absolute;
+  z-index: 4;
+  width: min(330px, calc(100% - 32px));
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px var(--shadow);
+  padding: 13px 15px;
+  font-size: 14px;
+  line-height: 1.45;
+  display: grid;
+  gap: 7px;
+  pointer-events: none;
+}
+.tip[hidden] {
+  display: none;
+}
+.tip b {
+  font-weight: 600;
+}
+.tip .tip-title {
+  font-size: 15.5px;
+}
+.tip .tip-note {
+  font-size: 13px;
+  color: var(--muted);
+  border-top: 1px solid var(--line);
+  padding-top: 7px;
+}
+
+/* Bands "How the AI agent works" and "Dynamic instead of static" */
+.band {
+  border-top: 1px solid var(--line);
+  height: 100vh;
+  height: 100dvh;
+  min-height: 640px;
+}
+.band.agent {
+  background: var(--paper);
+}
+.band.comparison {
+  background: var(--bg);
+}
+.band .wrap {
+  height: 100%;
+  padding-block: 24px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.band .wrap > * {
+  flex: none;
+}
+.band .wrap > .ag-stage {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+#agentPlayer {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.band-next {
+  display: flex;
+  justify-content: center;
+  padding-top: 4px;
+}
+.band h2 {
+  margin: 0;
+  font-size: clamp(26px, 2.6vw, 36px);
+  line-height: 1.15;
+  font-weight: 600;
+}
+.band h2::after {
+  content: "";
+  display: block;
+  width: 56px;
+  height: 4px;
+  background: var(--red);
+  margin-top: 12px;
+  border-radius: 2px;
+}
+.band .lead {
+  font-size: clamp(17px, 1.4vw, 21px);
+  color: var(--ink2);
+}
+.ag-stage {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 8px;
+}
+svg.ag {
+  display: block;
+  width: 100%;
+  flex: 1 1 0;
+  min-height: 0;
+}
+.ag-frame {
+  fill: var(--z-sys);
+  stroke: var(--sys);
+  stroke-width: 2;
+  stroke-dasharray: 10 8;
+}
+.ag-frame-title {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: .12em;
+  fill: var(--sys);
+}
+.ag-label {
+  font-size: 17px;
+  font-weight: 600;
+  fill: var(--ink);
+}
+.ag-label-sub {
+  font-size: 14px;
+  fill: var(--muted);
+}
+.ag-core rect {
+  fill: var(--ai);
+  stroke: var(--ai-glow);
+  stroke-width: 4;
+}
+.ag-core .cbg {
+  fill: rgba(255, 255, 255, .16);
+}
+.ag-core .ic {
+  color: #fff;
+}
+.ag-core .t {
+  font-size: 24px;
+  font-weight: 700;
+  fill: #fff;
+}
+.ag-core .s {
+  font-size: 14px;
+  fill: #fff;
+}
+.ag-loop {
+  font-size: 14px;
+  font-weight: 600;
+  fill: var(--ai);
+}
+.ag-tool rect.box {
+  fill: var(--surface);
+  stroke-width: 2.5;
+}
+.ag-tool.ai rect.box {
+  stroke: var(--ai);
+}
+.ag-tool.human rect.box {
+  stroke: var(--human);
+}
+.ag-tool.sys rect.box {
+  stroke: var(--sys);
+}
+.ag-tool.ai .cbg {
+  fill: var(--ai-soft);
+}
+.ag-tool.human .cbg {
+  fill: var(--human-soft);
+}
+.ag-tool.sys .cbg {
+  fill: var(--sys-soft);
+}
+.ag-tool.ai .ic {
+  color: var(--ai);
+}
+.ag-tool.human .ic {
+  color: var(--human);
+}
+.ag-tool.sys .ic {
+  color: var(--sys);
+}
+.ag-tool .t {
+  font-size: 19px;
+  font-weight: 600;
+  fill: var(--ink);
+}
+.ag-tool .s {
+  font-size: 14px;
+  fill: var(--muted);
+}
+.ag-pill text {
+  font-size: 12px;
+  font-weight: 700;
+}
+.ag-tool.ai .ag-pill rect {
+  fill: var(--ai-soft);
+}
+.ag-tool.ai .ag-pill text {
+  fill: var(--ai);
+}
+.ag-tool.human .ag-pill rect {
+  fill: var(--human-soft);
+}
+.ag-tool.human .ag-pill text {
+  fill: var(--human);
+}
+.ag-tool.sys .ag-pill rect {
+  fill: var(--sys-soft);
+}
+.ag-tool.sys .ag-pill text {
+  fill: var(--sys);
+}
+
+/* Motion: idle links are gray and dashed; the active one flows toward the tool or back to the agent */
+.ag-link {
+  fill: none;
+  stroke: #C3CFDB;
+  stroke-width: 3;
+  stroke-dasharray: 9 7;
+  stroke-linecap: round;
+  transition: stroke .25s;
+}
+.ag-link.active {
+  stroke: var(--ai);
+  stroke-width: 4;
+  animation: dash-flow .7s linear infinite;
+}
+.ag-link.active.back {
+  animation-direction: reverse;
+}
+.ag-io {
+  fill: none;
+  stroke: #C3CFDB;
+  stroke-width: 3.5;
+  stroke-dasharray: 9 7;
+  stroke-linecap: round;
+  transition: stroke .25s;
+}
+.ag-io.active {
+  stroke: var(--sys);
+  animation: dash-flow .7s linear infinite;
+}
+.ag-head {
+  fill: #C3CFDB;
+  transition: fill .25s, opacity .25s;
+}
+.ag-head.active {
+  fill: var(--ai);
+}
+.ag-head.io.active {
+  fill: var(--sys);
+}
+.ag-head.gone {
+  opacity: 0;
+}
+@keyframes dash-flow {
+  to {
+    stroke-dashoffset: -32;
+  }
+}
+.ag-tool {
+  transition: opacity .3s;
+}
+.ag-tool.dimmed {
+  opacity: .45;
+}
+.ag-tool.active rect.box {
+  stroke-width: 4.5;
+  filter: drop-shadow(0 0 10px rgba(10, 124, 112, .35));
+}
+.ag-tool.working .cbg {
+  animation: pulse-icon 1s ease-in-out infinite;
+}
+@keyframes pulse-icon {
+  50% {
+    r: 31px;
+  }
+}
+.ag-core.thinking rect {
+  animation: pulse 1.1s ease-in-out infinite;
+}
+@keyframes pulse {
+  50% {
+    stroke-width: 12px;
+    stroke: #B8E8DF;
+  }
+}
+.ag-count {
+  opacity: 0;
+  transition: opacity .3s;
+}
+.ag-count.shown {
+  opacity: 1;
+}
+.ag-count circle {
+  fill: var(--ai);
+}
+.ag-count text {
+  font-size: 14px;
+  font-weight: 700;
+  fill: #fff;
+}
+
+/* Case switch, start button, caption and the rules of play */
+.ag-ctrl {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 10px 12px 4px;
+}
+.ag-cases {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 3px;
+  background: var(--paper);
+  flex-wrap: wrap;
+}
+.ag-cases button {
+  border: 0;
+  background: transparent;
+  color: var(--ink2);
+  font-size: 14.5px;
+  font-weight: 600;
+  padding: 7px 14px;
+  border-radius: 8px;
+}
+.ag-cases button span {
+  font-weight: 400;
+  color: var(--muted);
+  margin-left: 6px;
+}
+.ag-cases button[aria-pressed="true"] {
+  background: var(--ink2);
+  color: #fff;
+}
+.ag-cases button[aria-pressed="true"] span {
+  color: var(--hub-sub);
+}
+.ag-play {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink2);
+  font-size: 14px;
+  font-weight: 600;
+  padding: 7px 14px;
+  border-radius: 999px;
+}
+.ag-play:hover {
+  border-color: var(--sys);
+  color: var(--ink);
+}
+.ag-play.ready {
+  background: var(--ai);
+  border-color: var(--ai);
+  color: #fff;
+  padding-inline: 18px;
+}
+.ag-play.ready:hover {
+  background: var(--ai-dark);
+  border-color: var(--ai-dark);
+  color: #fff;
+}
+.ag-cap {
+  min-height: 30px;
+  padding: 2px 14px 10px;
+  font-size: 16px;
+  color: var(--ink2);
+}
+.ag-cap b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.ag-cap .result {
+  color: var(--ai);
+  font-weight: 600;
+}
+.ag-rules {
+  display: grid;
+  gap: 10px;
+}
+.ag-rules h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.rules {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px;
+  counter-reset: rule;
+}
+.rules li {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  font-size: 15.5px;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.rules li::before {
+  counter-increment: rule;
+  content: counter(rule);
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--ai-soft);
+  color: var(--ai);
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  font-weight: 700;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ag-link.active,
+  .ag-io.active,
+  .ag-core.thinking rect,
+  .ag-tool.working .cbg {
+    animation: none;
+  }
+}
+
+/* Comparison: both models at the same scale, colored through the attributes of the embedded SVGs */
+.bp {
+  gap: 12px;
+  padding: 12px 14px 14px;
+}
+.bp-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-bottom: 8px;
+}
+.cmp-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+  margin: -4px -2px 0;
+}
+.cmp-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  margin-bottom: -1px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 600;
+  padding: 10px 12px;
+}
+.cmp-tabs button::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+#tabWith::before {
+  background: var(--ai);
+}
+#tabWithout::before {
+  background: var(--rule);
+}
+.cmp-tabs button:hover {
+  color: var(--ink);
+}
+.cmp-tabs button[aria-selected="true"] {
+  color: var(--ink);
+  border-bottom-color: var(--red);
+}
+
+/* Both models share one grid cell, so the box keeps its height when the tab changes */
+.cmp-panels {
+  display: grid;
+  grid-template: minmax(0, 1fr)/minmax(0, 1fr);
+  flex: 1 1 0;
+  min-height: 0;
+}
+.cmp-panels > .bp-panel {
+  grid-area: 1/1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.cmp-panels > [hidden] {
+  display: flex;
+  visibility: hidden;
+}
+.bp-count {
+  font-size: 14px;
+  font-weight: 700;
+  padding: 3px 11px;
+  border-radius: 999px;
+}
+.with-agent .bp-count {
+  background: var(--ai-soft);
+  color: var(--ai-dark);
+}
+.without-agent .bp-count {
+  background: var(--rule-soft);
+  color: var(--rule);
+}
+.bp-text {
+  font-size: 15px;
+  color: var(--ink2);
+}
+.bp-image {
+  flex: 1 1 0;
+  min-height: 0;
+}
+.bp-image svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.bp-image [stroke="#22242a"] {
+  stroke: var(--ink2);
+}
+.bp-image [fill="#22242a"] {
+  fill: var(--ink);
+}
+.bp-image [fill="#ffffff"] {
+  fill: var(--surface);
+}
+.bp-image .adhoc > rect {
+  fill: var(--ai-soft);
+  stroke: var(--ai);
+  stroke-width: 3;
+}
+.bp-image .adhoc > text {
+  fill: var(--ai-dark);
+  font-weight: 700;
+}
+.bp-image .adhoc path {
+  stroke: var(--ai);
+}
+/* the icon of the element template "CIB seven AI Agent (ad hoc sub process)", as the Modeler shows it */
+.bp-image .adhoc .tpl-icon path {
+  stroke: none;
+}
+.bp-image .adhoc .tpl-icon .ink {
+  fill: var(--ink);
+}
+.bp-image .gw > path {
+  fill: var(--rule-soft);
+  stroke: var(--rule);
+  stroke-width: 2.5;
+}
+.bp-image .gw g path {
+  stroke: var(--rule);
+}
+.stays {
+  display: grid;
+  gap: 14px;
+  margin-top: 6px;
+}
+.stays h3 {
+  margin: 0;
+  font-size: clamp(20px, 1.8vw, 24px);
+  line-height: 1.2;
+  font-weight: 600;
+}
+.stays-cards {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+}
+.stays-cards article {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  padding: 16px 18px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-top: 5px solid var(--red);
+  border-radius: 10px;
+}
+.stays-cards article.same {
+  border-top-color: var(--ai);
+}
+.stays-cards h4 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+.stays-cards p {
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ink2);
+}
+
+/* Narrow screens: the diagrams keep their size and scroll sideways */
+@media (max-width: 760px) {
+  .screen {
+    height: auto;
+    min-height: 0;
+  }
+  .stage {
+    overflow-x: auto;
+    min-height: 0;
+  }
+  .stage .wrap {
+    height: auto;
+    width: max-content;
+    max-width: none;
+  }
+  svg.ov {
+    width: 900px;
+    height: auto;
+  }
+  .band {
+    height: auto;
+    min-height: 0;
+  }
+  .band .wrap {
+    height: auto;
+  }
+  .band .wrap > .ag-stage,
+  #agentPlayer,
+  .cmp-panels,
+  .bp-image {
+    flex: none;
+  }
+  .ag-stage {
+    overflow-x: auto;
+  }
+  svg.ag {
+    width: 860px;
+    height: auto;
+    flex: none;
+  }
+  .bp-image {
+    overflow-x: auto;
+  }
+  .bp-image svg {
+    width: 1060px;
+    height: auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}

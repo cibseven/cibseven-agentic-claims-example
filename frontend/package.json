@@ -1,0 +1,19 @@
+{
+  "name": "claims-screens",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "Claim screens of the CIB seven agentic claims example (application page and webclient forms): plain HTML, CSS and JS on the engine REST API.",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && node build-forms.mjs",
+    "test": "node --test \"test/*.test.js\""
+  },
+  "devDependencies": {
+    "vite": "8.3.8"
+  }
+}

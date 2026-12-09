@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" xmlns:dmndi="https://www.omg.org/spec/DMN/20191111/DMNDI/" xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/" xmlns:camunda="http://camunda.org/schema/1.0/dmn" id="Definitions_claim_recommendation" name="Recommendation without agent" namespace="http://camunda.org/schema/1.0/dmn">
+  <decision id="claim-recommendation" name="Recommendation to the claims handler" camunda:historyTimeToLive="1">
+    <description>Replaces the agent's recommendation in claim-handling-without-agent. The rules read only structured values of the photo check: missingViews and forensicsFlagged. No rule weighs the AI's free-text photoFinding; it only goes to the claims handler. The first matching rule wins (FIRST). A human always decides.</description>
+    <decisionTable id="DecisionTable_recommendation" hitPolicy="FIRST">
+      <input id="Input_missing" label="Missing views">
+        <inputExpression id="InputExpression_missing" typeRef="string">
+          <text>missingViews</text>
+        </inputExpression>
+      </input>
+      <input id="Input_forensics" label="Forensics flagged">
+        <inputExpression id="InputExpression_forensics" typeRef="boolean">
+          <text>forensicsFlagged</text>
+        </inputExpression>
+      </input>
+      <output id="Output_proposal" label="Proposal" name="proposal" typeRef="string" />
+      <output id="Output_recommendation" label="Recommendation" name="recommendation" typeRef="string" />
+      <rule id="Rule_unreadable">
+        <description>The photo check could not read the AI answer.</description>
+        <inputEntry id="Rule_unreadable_missing"><text>"unknown"</text></inputEntry>
+        <inputEntry id="Rule_unreadable_forensics"><text></text></inputEntry>
+        <outputEntry id="Rule_unreadable_proposal"><text>"review"</text></outputEntry>
+        <outputEntry id="Rule_unreadable_recommendation"><text>"The AI answer of the photo check could not be evaluated. Please check the photos yourself."</text></outputEntry>
+      </rule>
+      <rule id="Rule_missing">
+        <description>Views are still missing after the requests or after the deadline.</description>
+        <inputEntry id="Rule_missing_missing"><text>not("")</text></inputEntry>
+        <inputEntry id="Rule_missing_forensics"><text></text></inputEntry>
+        <outputEntry id="Rule_missing_proposal"><text>"review"</text></outputEntry>
+        <outputEntry id="Rule_missing_recommendation"><text>"Photos are still missing (" + missingViews + "). Review before any settlement."</text></outputEntry>
+      </rule>
+      <rule id="Rule_edited">
+        <description>The image forensics recognizes editing on at least one photo.</description>
+        <inputEntry id="Rule_edited_missing"><text></text></inputEntry>
+        <inputEntry id="Rule_edited_forensics"><text>true</text></inputEntry>
+        <outputEntry id="Rule_edited_proposal"><text>"review"</text></outputEntry>
+        <outputEntry id="Rule_edited_recommendation"><text>"The image forensics reports traces of subsequent editing. Review before any settlement."</text></outputEntry>
+      </rule>
+      <rule id="Rule_withoutForensics">
+        <description>The forensics service was not reachable.</description>
+        <inputEntry id="Rule_withoutForensics_missing"><text></text></inputEntry>
+        <inputEntry id="Rule_withoutForensics_forensics"><text>null</text></inputEntry>
+        <outputEntry id="Rule_withoutForensics_proposal"><text>"review"</text></outputEntry>
+        <outputEntry id="Rule_withoutForensics_recommendation"><text>"The image forensics returned no finding. Please check the photos yourself."</text></outputEntry>
+      </rule>
+      <rule id="Rule_settle">
+        <description>Photos complete, forensics without findings.</description>
+        <inputEntry id="Rule_settle_missing"><text></text></inputEntry>
+        <inputEntry id="Rule_settle_forensics"><text></text></inputEntry>
+        <outputEntry id="Rule_settle_proposal"><text>"settle"</text></outputEntry>
+        <outputEntry id="Rule_settle_recommendation"><text>"Photos complete, image forensics without findings. Settlement possible."</text></outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <dmndi:DMNDI>
+    <dmndi:DMNDiagram id="DMNDiagram_recommendation">
+      <dmndi:DMNShape id="DMNShape_recommendation" dmnElementRef="claim-recommendation">
+        <dc:Bounds height="80" width="180" x="160" y="100" />
+      </dmndi:DMNShape>
+    </dmndi:DMNDiagram>
+  </dmndi:DMNDI>
+</definitions>

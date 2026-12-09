@@ -1,0 +1,14 @@
+# Profile "simulations": only the simulated claims system and image forensics, without the engine, its REST API and
+# its database, for the variant in which the models run on a separate CIB seven Run:
+#   SPRING_PROFILES_ACTIVE=simulations SERVER_PORT=8412 java -jar cibseven-agentic-claims-example.jar
+camunda.bpm.enabled: false
+spring:
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
+      - org.cibseven.bpm.spring.boot.starter.rest.CamundaBpmRestJerseyAutoConfiguration
+example:
+  simulation:
+    # The control center form in the webclient of the Run reads the list of new claims from here (CORS, the list only):
+    # the addresses the webclient is opened at (EXAMPLE_SIMULATION_CLAIMSLISTORIGINS, comma-separated)
+    claims-list-origins: http://localhost:8080,http://127.0.0.1:8080

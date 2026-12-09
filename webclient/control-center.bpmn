@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" xmlns:bioc="http://bpmn.io/schema/bpmn/biocolor/1.0" xmlns:color="http://www.omg.org/spec/BPMN/non-normative/color/1.0" id="Definitions_control_center" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:process id="claims-control-center" name="AI claims control center" isExecutable="true" camunda:historyTimeToLive="1">
+    <bpmn:documentation>Only for the webclient variant: a task that stays open and shows the control center in its embedded form, the same screen as the control center page of the Spring Boot variant. setup.sh starts one instance for the administrator demo.</bpmn:documentation>
+    <bpmn:startEvent id="controlCenterOpened" name="Control center opened">
+      <bpmn:extensionElements>
+        <camunda:formData>
+          <camunda:formField id="claimsSystemUrl" label="Claims system (for the list of new claims)" type="string" defaultValue="http://127.0.0.1:8412/api/claims-system">
+            <camunda:validation>
+              <camunda:constraint name="required" />
+            </camunda:validation>
+          </camunda:formField>
+        </camunda:formData>
+      </bpmn:extensionElements>
+      <bpmn:outgoing>Flow_opened_controlCenter</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="controlCenter" name="AI claims control center" camunda:formKey="embedded:deployment:forms/control-center.html" camunda:assignee="demo">
+      <bpmn:documentation>Never completed in the demo: the form has no button for it. The administrator's task: all claims, cancel and delete. The list of new claims comes from the claims system (claimsSystemUrl, read by the browser), everything else from the engine REST API of this Run.</bpmn:documentation>
+      <bpmn:incoming>Flow_opened_controlCenter</bpmn:incoming>
+      <bpmn:outgoing>Flow_controlCenter_closed</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:endEvent id="controlCenterClosed" name="Control center closed">
+      <bpmn:incoming>Flow_controlCenter_closed</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="Flow_opened_controlCenter" sourceRef="controlCenterOpened" targetRef="controlCenter" />
+    <bpmn:sequenceFlow id="Flow_controlCenter_closed" sourceRef="controlCenter" targetRef="controlCenterClosed" />
+    <bpmn:textAnnotation id="TextAnnotation_start">
+      <bpmn:text>claimsSystemUrl</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:association id="Association_start" associationDirection="None" sourceRef="controlCenterOpened" targetRef="TextAnnotation_start" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_controlCenter">
+    <bpmndi:BPMNPlane id="BPMNPlane_controlCenter" bpmnElement="claims-control-center">
+      <bpmndi:BPMNShape id="Shape_controlCenterOpened" bpmnElement="controlCenterOpened">
+        <dc:Bounds x="302" y="182" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="280" y="225" width="81" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_controlCenter" bpmnElement="controlCenter">
+        <dc:Bounds x="390" y="160" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_controlCenterClosed" bpmnElement="controlCenterClosed">
+        <dc:Bounds x="542" y="182" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="520" y="225" width="81" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_start" bpmnElement="TextAnnotation_start" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
+        <dc:Bounds x="260" y="80" width="120" height="30" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Edge_Flow_opened_controlCenter" bpmnElement="Flow_opened_controlCenter">
+        <di:waypoint x="338" y="200" />
+        <di:waypoint x="390" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_controlCenter_closed" bpmnElement="Flow_controlCenter_closed">
+        <di:waypoint x="490" y="200" />
+        <di:waypoint x="542" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Association_start" bpmnElement="Association_start">
+        <di:waypoint x="320" y="182" />
+        <di:waypoint x="320" y="110" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

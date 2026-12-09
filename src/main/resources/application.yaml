@@ -1,0 +1,52 @@
+# Configuration of the example. Every value can be overridden with an environment variable (Spring Boot relaxed
+# binding, e.g. SERVER_PORT, EXAMPLE_CLAIMS_SYSTEM_URL) or a command line argument (--server.port=...).
+#
+# Language model: the AI agent connector of CIB seven reads OPENAI_BASE_URL, OPENAI_API_KEY and
+# CIBSEVEN_CONNECT_AI_AGENT_DEFAULT_MODEL from the environment of this process. They are deliberately not
+# configured here, so no key ends up in a file.
+
+server:
+  port: 8070
+  # Only reachable from this machine. On any other address the application refuses to start while a user can still
+  # sign in with the password "demo" (NetworkExposureCheck).
+  address: 127.0.0.1
+
+spring:
+  application:
+    name: cibseven-agentic-claims-example
+  datasource:
+    # File database below ./data (relative to the working directory), so cases survive a restart.
+    # Delete the folder to start from scratch.
+    url: jdbc:h2:file:./data/process-engine;DB_CLOSE_ON_EXIT=FALSE;LOCK_TIMEOUT=10000
+    username: sa
+    password: ""
+
+camunda.bpm:
+  # Demo user, created at the first start as administrator (group camunda-admin with all authorizations).
+  # Override with EXAMPLE_USER and EXAMPLE_PASSWORD before the first start, i.e. for a new data folder: an existing
+  # user keeps its password, and another EXAMPLE_USER is added as a second administrator next to the existing one.
+  admin-user:
+    id: ${EXAMPLE_USER:demo}
+    password: ${EXAMPLE_PASSWORD:demo}
+    first-name: Demo
+    last-name: User
+  filter:
+    create: All tasks
+  authorization:
+    enabled: true
+  history-level: full
+  # Objects without an explicit format as JSON (Spin). The AI agent connector stores its chat log (audit trail,
+  # cibseven-connect-ai-agent_<activity>~N) this way, so it is readable over REST; its internal state is Java-serialized.
+  default-serialization-format: application/json
+  # Deploy the models and the decision table at startup; unchanged models are not deployed again
+  deployment-resource-pattern:
+    - classpath:diagrams/*.bpmn
+    - classpath:diagrams/*.dmn
+
+example:
+  # Endpoints the models call, claims-system-url and forensics-url (EXAMPLE_CLAIMS_SYSTEM_URL,
+  # EXAMPLE_FORENSICS_URL). Not set: the simulations in this application, at 127.0.0.1 or, if server.address is a
+  # specific address, at that address (ExampleProperties).
+  simulation:
+    # While this file exists, the forensics simulation answers 503 (service outage)
+    forensics-outage-marker: data/forensics-outage

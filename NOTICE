@@ -1,0 +1,14 @@
+CIB seven: agentic claims example
+Copyright 2026 CIB software GmbH
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The photos fixtures/s42-overview.jpg, fixtures/s42-detail.jpg, fixtures/s42-overview-edited.jpg and
+fixtures/s42-overview-blurred.jpg (also contained in the application built from this repository) are derived from
+the photo "2020 Volkswagen ID.4 Pro (Netherlands) front view" by Dennis Elzinga,
+https://www.flickr.com/photos/97202111@N03/50841158482/, licensed under CC BY 2.0,
+https://creativecommons.org/licenses/by/2.0/. They were edited by CIB software GmbH: accident damage and a license
+plate were added with an image model, that plate was later painted over with an invented one, the license plate of
+another car at the edge was blurred, and the variants show a changed license plate, a blurred image and a close-up.
+Details in fixtures/SOURCES.md (in the application: fixtures/SOURCES.md on the classpath).
+The screenshots in docs/images/ show these photos as well.
