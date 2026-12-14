@@ -57,7 +57,7 @@ task.name = task.name + ': ' + (task.getVariable('claimTitle') ?: task.getVariab
           <dc:Bounds x="520" y="225" width="81" height="27" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Shape_TextAnnotation_start" bpmnElement="TextAnnotation_start" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_start" bpmnElement="TextAnnotation_start" bioc:stroke="#1e88e5" bioc:fill="#bbdefb" color:background-color="#bbdefb" color:border-color="#1e88e5">
         <dc:Bounds x="260" y="85" width="160" height="39" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Shape_TextAnnotation_customer" bpmnElement="TextAnnotation_customer" bioc:stroke="#1e88e5" bioc:fill="#bbdefb" color:background-color="#bbdefb" color:border-color="#1e88e5">

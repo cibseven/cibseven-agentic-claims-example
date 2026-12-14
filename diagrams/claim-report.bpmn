@@ -127,10 +127,10 @@ execution.removeVariable('policy')</bpmn:script>
           <dc:Bounds x="532" y="335" width="77" height="14" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Shape_TextAnnotation_start" bpmnElement="TextAnnotation_start" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_start" bpmnElement="TextAnnotation_start" bioc:stroke="#1e88e5" bioc:fill="#bbdefb" color:background-color="#bbdefb" color:border-color="#1e88e5">
         <dc:Bounds x="200" y="57" width="260" height="53" />
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Shape_TextAnnotation_prepare" bpmnElement="TextAnnotation_prepare" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_prepare" bpmnElement="TextAnnotation_prepare" bioc:stroke="#1e88e5" bioc:fill="#bbdefb" color:background-color="#bbdefb" color:border-color="#1e88e5">
         <dc:Bounds x="650" y="280" width="140" height="68" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="Edge_Flow_reported_policy" bpmnElement="Flow_reported_policy">
