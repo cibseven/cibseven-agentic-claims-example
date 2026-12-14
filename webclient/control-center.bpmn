@@ -25,7 +25,7 @@
     <bpmn:sequenceFlow id="Flow_opened_controlCenter" sourceRef="controlCenterOpened" targetRef="controlCenter" />
     <bpmn:sequenceFlow id="Flow_controlCenter_closed" sourceRef="controlCenter" targetRef="controlCenterClosed" />
     <bpmn:textAnnotation id="TextAnnotation_start">
-      <bpmn:text>claimsSystemUrl</bpmn:text>
+      <bpmn:text>The control center: new claims from the claims system and all claims in work.</bpmn:text>
     </bpmn:textAnnotation>
     <bpmn:association id="Association_start" associationDirection="None" sourceRef="controlCenterOpened" targetRef="TextAnnotation_start" />
   </bpmn:process>
@@ -47,7 +47,7 @@
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Shape_TextAnnotation_start" bpmnElement="TextAnnotation_start" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
-        <dc:Bounds x="260" y="80" width="120" height="30" />
+        <dc:Bounds x="260" y="57" width="220" height="53" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="Edge_Flow_opened_controlCenter" bpmnElement="Flow_opened_controlCenter">
         <di:waypoint x="338" y="200" />

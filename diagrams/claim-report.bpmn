@@ -87,16 +87,11 @@ execution.removeVariable('policy')</bpmn:script>
     <bpmn:sequenceFlow id="Flow_policy_unknown" name="no" sourceRef="policyKnown" targetRef="policyUnknown" />
     <bpmn:sequenceFlow id="Flow_prepare_reported" sourceRef="prepareReportedCase" targetRef="claimReported" />
     <bpmn:textAnnotation id="TextAnnotation_start">
-      <bpmn:text>policyNumber, damageDate, damageLocation, description
-photo1 … photoN</bpmn:text>
+      <bpmn:text>The customer reports a claim themselves: policy number, date, place, what happened, photos.</bpmn:text>
     </bpmn:textAnnotation>
     <bpmn:association id="Association_start" associationDirection="None" sourceRef="claimReportedByCustomer" targetRef="TextAnnotation_start" />
     <bpmn:textAnnotation id="TextAnnotation_prepare">
-      <bpmn:text>claimNumber
-caseData
-description
-photoCount
-documentNames</bpmn:text>
+      <bpmn:text>Prepares the claim the same way as one from the claims system.</bpmn:text>
     </bpmn:textAnnotation>
     <bpmn:association id="Association_prepare" associationDirection="None" sourceRef="prepareReportedCase" targetRef="TextAnnotation_prepare" />
   </bpmn:process>
@@ -133,10 +128,10 @@ documentNames</bpmn:text>
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Shape_TextAnnotation_start" bpmnElement="TextAnnotation_start" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
-        <dc:Bounds x="200" y="66" width="260" height="44" />
+        <dc:Bounds x="200" y="57" width="260" height="53" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Shape_TextAnnotation_prepare" bpmnElement="TextAnnotation_prepare" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
-        <dc:Bounds x="650" y="280" width="120" height="84" />
+        <dc:Bounds x="650" y="280" width="140" height="68" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="Edge_Flow_reported_policy" bpmnElement="Flow_reported_policy">
         <di:waypoint x="338" y="200" />

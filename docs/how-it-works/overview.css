@@ -929,11 +929,11 @@ svg.ag {
 .bp-image .adhoc path {
   stroke: var(--ai);
 }
-/* the icon of the element template "CIB seven AI Agent (ad hoc sub process)", as the Modeler shows it */
-.bp-image .adhoc .tpl-icon path {
+/* the icons of the element templates "CIB seven AI Agent (ad hoc sub process)" and "CIB seven - AI Agent", as the Modeler shows them */
+.bp-image .tpl-icon path {
   stroke: none;
 }
-.bp-image .adhoc .tpl-icon .ink {
+.bp-image .tpl-icon .ink {
   fill: var(--ink);
 }
 .bp-image .gw > path {

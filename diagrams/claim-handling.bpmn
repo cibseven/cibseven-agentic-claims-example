@@ -4,7 +4,7 @@
   <bpmn:process id="claim-handling" name="Claim handling with AI agent" isExecutable="true" camunda:historyTimeToLive="1" camunda:isStartableInTasklist="false">
     <bpmn:documentation>Claim handling with nothing but CIB seven 3.0.0: the claims system (or the customer) reports a claim by message. An AI agent (agentic ad hoc sub-process) has the photos checked (an embedded sub-process with AI connectors and the HTTP connector), asks the customer for missing views (a user task, after which the photo is added) and presents the claim to the claims handler for the decision. If the agent ends without a valid decision, a fixed user task asks for it and cannot be completed without one. Then the AI writes the letter to the customer, and a fixed rule checks it.</bpmn:documentation>
     <bpmn:startEvent id="claimReported" name="Claim reported">
-      <bpmn:documentation>Message start ClaimReported, from claim-intake (the claims system over REST) or claim-report (the customer's form). The variables it brings are listed in the green annotation. The engine provides the language model (OPENAI_BASE_URL, OPENAI_API_KEY, CIBSEVEN_CONNECT_AI_AGENT_DEFAULT_MODEL) and the address of the forensics service; the claim carries no key, endpoint or model. Only a person sets decision and justification, in "Decide claim": if the message brings them, the start listener removes them, and also recommendation and proposal, which only the agent gives.</bpmn:documentation>
+      <bpmn:documentation>Message start ClaimReported, from claim-intake (the claims system over REST) or claim-report (the customer's form). It brings claimNumber, description, caseData, claimReport (PDF), photo1 … photoN, photoCount and documentNames. The engine provides the language model (OPENAI_BASE_URL, OPENAI_API_KEY, CIBSEVEN_CONNECT_AI_AGENT_DEFAULT_MODEL) and the address of the forensics service; the claim carries no key, endpoint or model. Only a person sets decision and justification, in "Decide claim": if the message brings them, the start listener removes them, and also recommendation and proposal, which only the agent gives.</bpmn:documentation>
       <bpmn:extensionElements>
         <camunda:executionListener event="start">
           <camunda:script scriptFormat="groovy">// Only a person decides, and only the agent recommends: the start message cannot bring either
@@ -78,7 +78,7 @@ execution.removeVariables(['decision', 'justification'])</camunda:script>
         <bpmn:startEvent id="photosToCheck" name="Photos to check">
           <bpmn:outgoing>Flow_start_views</bpmn:outgoing>
         </bpmn:startEvent>
-        <bpmn:serviceTask id="checkViews" name="Check views with AI" camunda:asyncBefore="true">
+        <bpmn:serviceTask id="checkViews" name="Check views with AI" camunda:asyncBefore="true" camunda:modelerTemplate="org.cibseven.connect.ai.agent" camunda:modelerTemplateVersion="2">
           <bpmn:documentation>AI connector: the photos go to the language model as images, the answer comes as JSON.</bpmn:documentation>
           <bpmn:extensionElements>
             <camunda:failedJobRetryTimeCycle>R2/PT5S</camunda:failedJobRetryTimeCycle>
@@ -148,7 +148,7 @@ execution.setVariable('photoFinding', finding.take(1000))
 execution.setVariable('licensePlate', licensePlate.take(20))
 execution.setVariable('photosReal', photosReal)</bpmn:script>
         </bpmn:scriptTask>
-        <bpmn:serviceTask id="markDamage" name="Mark damage with AI" camunda:asyncBefore="true">
+        <bpmn:serviceTask id="markDamage" name="Mark damage with AI" camunda:asyncBefore="true" camunda:modelerTemplate="org.cibseven.connect.ai.agent" camunda:modelerTemplateVersion="2">
           <bpmn:documentation>AI connector with the photos only: boxes around the visible damage, for the UI; the agent does not get them.</bpmn:documentation>
           <bpmn:extensionElements>
             <camunda:failedJobRetryTimeCycle>R2/PT5S</camunda:failedJobRetryTimeCycle>
@@ -271,26 +271,23 @@ def r = new groovy.json.JsonSlurper().parseText(response)
         <bpmn:sequenceFlow id="Flow_boxes_forensics" sourceRef="storeBoxes" targetRef="imageForensics" />
         <bpmn:sequenceFlow id="Flow_forensics_end" sourceRef="imageForensics" targetRef="photosChecked" />
         <bpmn:textAnnotation id="TextAnnotation_views">
-          <bpmn:text>viewsAnswer (local)</bpmn:text>
+          <bpmn:text>AI: which views are missing?</bpmn:text>
         </bpmn:textAnnotation>
         <bpmn:association id="Association_views" associationDirection="None" sourceRef="checkViews" targetRef="TextAnnotation_views" />
         <bpmn:textAnnotation id="TextAnnotation_read">
-          <bpmn:text>missingViews
-photoFinding
-licensePlate
-photosReal</bpmn:text>
+          <bpmn:text>Takes over what the AI found.</bpmn:text>
         </bpmn:textAnnotation>
         <bpmn:association id="Association_read" associationDirection="None" sourceRef="readAnswer" targetRef="TextAnnotation_read" />
         <bpmn:textAnnotation id="TextAnnotation_mark">
-          <bpmn:text>damageBoxesAnswer (local)</bpmn:text>
+          <bpmn:text>AI marks the damage on the photos.</bpmn:text>
         </bpmn:textAnnotation>
         <bpmn:association id="Association_mark" associationDirection="None" sourceRef="markDamage" targetRef="TextAnnotation_mark" />
         <bpmn:textAnnotation id="TextAnnotation_boxes">
-          <bpmn:text>damageBoxes (on the case, for the UI)</bpmn:text>
+          <bpmn:text>Keeps the marks for the claims handler's screen.</bpmn:text>
         </bpmn:textAnnotation>
         <bpmn:association id="Association_boxes" associationDirection="None" sourceRef="storeBoxes" targetRef="TextAnnotation_boxes" />
         <bpmn:textAnnotation id="TextAnnotation_forensics">
-          <bpmn:text>forensicsFinding</bpmn:text>
+          <bpmn:text>A forensics service checks whether a photo was edited.</bpmn:text>
         </bpmn:textAnnotation>
         <bpmn:association id="Association_forensics" associationDirection="None" sourceRef="imageForensics" targetRef="TextAnnotation_forensics" />
   </bpmn:subProcess>
@@ -382,37 +379,23 @@ task.name = task.name + ': ' + (task.getVariable('claimTitle') ?: task.getVariab
         </bpmn:extensionElements>
       </bpmn:userTask>
       <bpmn:textAnnotation id="TextAnnotation_checkPhotos">
-        <bpmn:text>missingViews
-licensePlate
-photosReal
-photoFinding
-forensicsFinding
-decision (removed)
-justification (removed)</bpmn:text>
+        <bpmn:text>AI checks the photos: are all views there, where is the damage, is it the right car, was a photo edited? New findings make an earlier decision void.</bpmn:text>
       </bpmn:textAnnotation>
       <bpmn:association id="Association_checkPhotos" associationDirection="None" sourceRef="checkPhotos" targetRef="TextAnnotation_checkPhotos" />
       <bpmn:textAnnotation id="TextAnnotation_requestPhotos">
-        <bpmn:text>decision (removed)
-justification (removed)
-recommendation (removed)
-proposal (removed)</bpmn:text>
+        <bpmn:text>Views missing: the customer is asked for more photos. New photos make an earlier decision void.</bpmn:text>
       </bpmn:textAnnotation>
       <bpmn:association id="Association_requestPhotos" associationDirection="None" sourceRef="requestPhotos" targetRef="TextAnnotation_requestPhotos" />
       <bpmn:textAnnotation id="TextAnnotation_noPhotos">
-        <bpmn:text>receivedPhoto</bpmn:text>
+        <bpmn:text>No answer in 7 days: the agent goes on without the photo.</bpmn:text>
       </bpmn:textAnnotation>
       <bpmn:association id="Association_noPhotos" associationDirection="None" sourceRef="noPhotosWithin7Days" targetRef="TextAnnotation_noPhotos" />
       <bpmn:textAnnotation id="TextAnnotation_addPhoto">
-        <bpmn:text>photo&lt;n&gt;
-photoCount
-documentNames
-receivedPhoto
-newPhoto (removed)</bpmn:text>
+        <bpmn:text>The customer's photo is added to the claim; the agent has it checked.</bpmn:text>
       </bpmn:textAnnotation>
       <bpmn:association id="Association_addPhoto" associationDirection="None" sourceRef="addPhoto" targetRef="TextAnnotation_addPhoto" />
       <bpmn:textAnnotation id="TextAnnotation_decideCase">
-        <bpmn:text>decision (removed at start)
-justification (removed at start)</bpmn:text>
+        <bpmn:text>A claims handler decides, with the AI's findings and recommendation. The AI never decides alone.</bpmn:text>
       </bpmn:textAnnotation>
       <bpmn:association id="Association_decideCase" associationDirection="None" sourceRef="decideCase" targetRef="TextAnnotation_decideCase" />
     </bpmn:adHocSubProcess>
@@ -452,7 +435,7 @@ task.name = task.name + ': ' + (task.getVariable('claimTitle') ?: task.getVariab
       <bpmn:incoming>Flow_not_decided</bpmn:incoming>
       <bpmn:outgoing>Flow_decided_after_agent</bpmn:outgoing>
     </bpmn:userTask>
-    <bpmn:serviceTask id="writeCustomerLetter" name="Write letter to customer" camunda:asyncBefore="true">
+    <bpmn:serviceTask id="writeCustomerLetter" name="Write letter to customer" camunda:asyncBefore="true" camunda:modelerTemplate="org.cibseven.connect.ai.agent" camunda:modelerTemplateVersion="2">
       <bpmn:documentation>AI connector of CIB seven without tools: writes the letter to the customer after the decision. A fixed step, not a tool of the agent, so that every claim ends with a letter. The model gets only the name, claim number, date of damage, vehicle, the customer's description and the decision; no internal findings and no justification of the claims handler. The engine's model, like the agent's. In this example the letter is not sent.</bpmn:documentation>
       <bpmn:extensionElements>
         <camunda:failedJobRetryTimeCycle>R2/PT5S</camunda:failedJobRetryTimeCycle>
@@ -574,40 +557,24 @@ execution.removeVariable('customerLetterDraft')</bpmn:script>
     <bpmn:group id="Group_decideAfterAgent" categoryValueRef="CategoryValue_0buzjiy" />
     <bpmn:group id="Group_customerLetter" categoryValueRef="CategoryValue_customerLetter" />
     <bpmn:textAnnotation id="TextAnnotation_decideCaseAfterAgent">
-      <bpmn:text>Only when the agent ends without a valid decision:
-– it does not present the claim (text only or a limit)
-– photos checked again or requested after the decision
-– the presentation in the agent ended without a decision
-Completes only with settle or review</bpmn:text>
+      <bpmn:text>Safety net: if the agent ends without a valid decision of the claims handler, the claim still goes to a person. This task completes only with settle or review.</bpmn:text>
     </bpmn:textAnnotation>
     <bpmn:association id="Association_decideCaseAfterAgent" associationDirection="None" sourceRef="decideCaseAfterAgent" targetRef="TextAnnotation_decideCaseAfterAgent" />
     <bpmn:textAnnotation id="TextAnnotation_start">
-      <bpmn:text>claimNumber
-description
-caseData
-claimReport (PDF)
-photo1 … photoN
-photoCount
-documentNames
-decision (removed)
-justification (removed)
-recommendation (removed)
-proposal (removed)</bpmn:text>
+      <bpmn:text>A new claim arrives with its photos: from the claims system or from the customer's own report.
+Safety: only a person decides. A decision sent along with the claim is dropped.</bpmn:text>
     </bpmn:textAnnotation>
     <bpmn:association id="Association_start" associationDirection="None" sourceRef="claimReported" targetRef="TextAnnotation_start" />
     <bpmn:textAnnotation id="TextAnnotation_agent">
-      <bpmn:text>agentOutput
-agentOutput_outcome</bpmn:text>
+      <bpmn:text>The AI agent picks the next step on every turn: check the photos, ask the customer for more, or hand the claim to a claims handler.</bpmn:text>
     </bpmn:textAnnotation>
     <bpmn:association id="Association_agent" associationDirection="None" sourceRef="claimAgent" targetRef="TextAnnotation_agent" />
     <bpmn:textAnnotation id="TextAnnotation_writeLetter">
-      <bpmn:text>customerLetterDraft (temporary)</bpmn:text>
+      <bpmn:text>AI writes the letter to the customer, without internal findings.</bpmn:text>
     </bpmn:textAnnotation>
     <bpmn:association id="Association_writeLetter" associationDirection="None" sourceRef="writeCustomerLetter" targetRef="TextAnnotation_writeLetter" />
     <bpmn:textAnnotation id="TextAnnotation_checkLetter">
-      <bpmn:text>customerLetter
-customerLetterByAi
-customerLetterDraft (removed)</bpmn:text>
+      <bpmn:text>A fixed rule, not AI, checks the letter: no amounts, no promises, no internal findings. If in doubt, a standard letter goes out.</bpmn:text>
     </bpmn:textAnnotation>
     <bpmn:association id="Association_checkLetter" associationDirection="None" sourceRef="checkCustomerLetter" targetRef="TextAnnotation_checkLetter" />
   </bpmn:process>
@@ -674,28 +641,28 @@ customerLetterDraft (removed)</bpmn:text>
         <dc:Bounds x="95" y="470" width="150" height="168" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Shape_TextAnnotation_agent" bpmnElement="TextAnnotation_agent" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
-        <dc:Bounds x="270" y="64" width="150" height="44" />
+        <dc:Bounds x="270" y="26" width="230" height="82" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Shape_TextAnnotation_checkPhotos" bpmnElement="TextAnnotation_checkPhotos" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
-        <dc:Bounds x="310" y="400" width="150" height="114" />
+        <dc:Bounds x="285" y="400" width="175" height="111" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Shape_TextAnnotation_requestPhotos" bpmnElement="TextAnnotation_requestPhotos" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
-        <dc:Bounds x="465" y="400" width="150" height="72" />
+        <dc:Bounds x="465" y="400" width="150" height="96" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Shape_TextAnnotation_noPhotos" bpmnElement="TextAnnotation_noPhotos" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
-        <dc:Bounds x="590" y="485" width="100" height="30" />
+        <dc:Bounds x="615" y="530" width="200" height="53" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Shape_TextAnnotation_addPhoto" bpmnElement="TextAnnotation_addPhoto" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
-        <dc:Bounds x="710" y="400" width="150" height="86" />
+        <dc:Bounds x="710" y="400" width="150" height="68" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Shape_TextAnnotation_decideCase" bpmnElement="TextAnnotation_decideCase" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
-        <dc:Bounds x="890" y="400" width="190" height="44" />
+        <dc:Bounds x="890" y="400" width="190" height="68" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Shape_TextAnnotation_writeLetter" bpmnElement="TextAnnotation_writeLetter" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
-        <dc:Bounds x="1440" y="120" width="210" height="30" />
+        <dc:Bounds x="1440" y="97" width="230" height="53" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Shape_TextAnnotation_checkLetter" bpmnElement="TextAnnotation_checkLetter" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
-        <dc:Bounds x="1620" y="400" width="200" height="58" />
+        <dc:Bounds x="1620" y="400" width="220" height="82" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="Edge_Flow_request_add" bpmnElement="Flow_request_add">
         <di:waypoint x="670" y="300" />
@@ -746,7 +713,7 @@ customerLetterDraft (removed)</bpmn:text>
         <di:waypoint x="1500" y="300" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNShape id="Shape_TextAnnotation_decideCaseAfterAgent" bpmnElement="TextAnnotation_decideCaseAfterAgent" bioc:stroke="#1e88e5" bioc:fill="#bbdefb" color:background-color="#bbdefb" color:border-color="#1e88e5">
-        <dc:Bounds x="1205" y="530" width="330" height="80" />
+        <dc:Bounds x="1205" y="530" width="330" height="68" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="Edge_Association_decideCaseAfterAgent" bpmnElement="Association_decideCaseAfterAgent">
         <di:waypoint x="1280" y="490" />
@@ -788,7 +755,7 @@ customerLetterDraft (removed)</bpmn:text>
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Edge_Association_noPhotos" bpmnElement="Association_noPhotos">
         <di:waypoint x="620" y="358" />
-        <di:waypoint x="620" y="485" />
+        <di:waypoint x="620" y="530" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Edge_Association_addPhoto" bpmnElement="Association_addPhoto">
         <di:waypoint x="760" y="340" />
@@ -852,19 +819,19 @@ customerLetterDraft (removed)</bpmn:text>
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Shape_TextAnnotation_mark" bpmnElement="TextAnnotation_mark" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
-        <dc:Bounds x="530" y="60" width="180" height="30" />
+        <dc:Bounds x="530" y="51" width="220" height="39" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Shape_TextAnnotation_boxes" bpmnElement="TextAnnotation_boxes" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
-        <dc:Bounds x="690" y="300" width="270" height="30" />
+        <dc:Bounds x="690" y="300" width="280" height="39" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Shape_TextAnnotation_views" bpmnElement="TextAnnotation_views" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
-        <dc:Bounds x="230" y="60" width="160" height="30" />
+        <dc:Bounds x="230" y="51" width="190" height="39" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Shape_TextAnnotation_read" bpmnElement="TextAnnotation_read" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
-        <dc:Bounds x="390" y="300" width="190" height="86" />
+        <dc:Bounds x="390" y="300" width="190" height="39" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Shape_TextAnnotation_forensics" bpmnElement="TextAnnotation_forensics" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
-        <dc:Bounds x="880" y="60" width="120" height="30" />
+        <dc:Bounds x="880" y="37" width="170" height="53" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="Edge_Flow_start_views" bpmnElement="Flow_start_views">
         <di:waypoint x="188" y="200" />

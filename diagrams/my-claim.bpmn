@@ -32,8 +32,7 @@ task.name = task.name + ': ' + (task.getVariable('claimTitle') ?: task.getVariab
     <bpmn:sequenceFlow id="Flow_opened_myClaim" sourceRef="claimOpened" targetRef="myClaim" />
     <bpmn:sequenceFlow id="Flow_myClaim_closed" sourceRef="myClaim" targetRef="claimClosed" />
     <bpmn:textAnnotation id="TextAnnotation_start">
-      <bpmn:text>caseId
-claimNumber</bpmn:text>
+      <bpmn:text>The customer's view of their claim opens.</bpmn:text>
     </bpmn:textAnnotation>
     <bpmn:association id="Association_start" associationDirection="None" sourceRef="claimOpened" targetRef="TextAnnotation_start" />
     <bpmn:textAnnotation id="TextAnnotation_customer">
@@ -59,7 +58,7 @@ claimNumber</bpmn:text>
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Shape_TextAnnotation_start" bpmnElement="TextAnnotation_start" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
-        <dc:Bounds x="260" y="80" width="110" height="44" />
+        <dc:Bounds x="260" y="85" width="160" height="39" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Shape_TextAnnotation_customer" bpmnElement="TextAnnotation_customer" bioc:stroke="#1e88e5" bioc:fill="#bbdefb" color:background-color="#bbdefb" color:border-color="#1e88e5">
         <dc:Bounds x="390" y="290" width="220" height="70" />

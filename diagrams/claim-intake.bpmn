@@ -87,11 +87,11 @@ if (!execution.getProcessBusinessKey()) {
     <bpmn:sequenceFlow id="Flow_read_prepare" sourceRef="readClaim" targetRef="prepareCase" />
     <bpmn:sequenceFlow id="Flow_prepare_reported" sourceRef="prepareCase" targetRef="claimReported" />
     <bpmn:textAnnotation id="TextAnnotation_start">
-      <bpmn:text>claimNumber</bpmn:text>
+      <bpmn:text>The claims system reports a new claim.</bpmn:text>
     </bpmn:textAnnotation>
     <bpmn:association id="Association_start" associationDirection="None" sourceRef="claimRegistered" targetRef="TextAnnotation_start" />
     <bpmn:textAnnotation id="TextAnnotation_read">
-      <bpmn:text>claimsSystemResponse (temporary)</bpmn:text>
+      <bpmn:text>Reads the claim: policy, vehicle, description, photos.</bpmn:text>
     </bpmn:textAnnotation>
     <bpmn:association id="Association_read" associationDirection="None" sourceRef="readClaim" targetRef="TextAnnotation_read" />
     <bpmn:textAnnotation id="TextAnnotation_claimsSystem">
@@ -99,13 +99,7 @@ if (!execution.getProcessBusinessKey()) {
     </bpmn:textAnnotation>
     <bpmn:association id="Association_claimsSystem" associationDirection="None" sourceRef="readClaim" targetRef="TextAnnotation_claimsSystem" />
     <bpmn:textAnnotation id="TextAnnotation_prepare">
-      <bpmn:text>description
-caseData
-claimReport (PDF)
-photo1 … photoN
-photoCount
-documentNames
-claimsSystemResponse (removed)</bpmn:text>
+      <bpmn:text>Prepares the claim for the agent: the case data, the report as a PDF, the photos.</bpmn:text>
     </bpmn:textAnnotation>
     <bpmn:association id="Association_prepare" associationDirection="None" sourceRef="prepareCase" targetRef="TextAnnotation_prepare" />
   </bpmn:process>
@@ -130,16 +124,16 @@ claimsSystemResponse (removed)</bpmn:text>
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Shape_TextAnnotation_start" bpmnElement="TextAnnotation_start" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
-        <dc:Bounds x="260" y="80" width="110" height="30" />
+        <dc:Bounds x="260" y="71" width="160" height="39" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Shape_TextAnnotation_read" bpmnElement="TextAnnotation_read" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
-        <dc:Bounds x="400" y="80" width="220" height="30" />
+        <dc:Bounds x="400" y="71" width="220" height="39" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Shape_TextAnnotation_claimsSystem" bpmnElement="TextAnnotation_claimsSystem" bioc:stroke="#1e88e5" bioc:fill="#bbdefb" color:background-color="#bbdefb" color:border-color="#1e88e5">
         <dc:Bounds x="300" y="290" width="200" height="86" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Shape_TextAnnotation_prepare" bpmnElement="TextAnnotation_prepare" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
-        <dc:Bounds x="540" y="290" width="210" height="110" />
+        <dc:Bounds x="540" y="290" width="210" height="53" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="Edge_Flow_start_read" bpmnElement="Flow_start_read">
         <di:waypoint x="338" y="200" />
