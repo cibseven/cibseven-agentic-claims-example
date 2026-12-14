@@ -612,28 +612,28 @@ execution.removeVariable('customerLetterDraft')</bpmn:script>
           <dc:Bounds x="468" y="76" width="118" height="14" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Shape_TextAnnotation_start" bpmnElement="TextAnnotation_start" bioc:stroke="#1e88e5" bioc:fill="#bbdefb" color:background-color="#bbdefb" color:border-color="#1e88e5">
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_start" bpmnElement="TextAnnotation_start">
         <dc:Bounds x="120" y="390" width="200" height="39" />
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Shape_TextAnnotation_checkPhotos" bpmnElement="TextAnnotation_checkPhotos" bioc:stroke="#1e88e5" bioc:fill="#bbdefb" color:background-color="#bbdefb" color:border-color="#1e88e5">
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_checkPhotos" bpmnElement="TextAnnotation_checkPhotos">
         <dc:Bounds x="345" y="390" width="150" height="82" />
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Shape_TextAnnotation_request" bpmnElement="TextAnnotation_request" bioc:stroke="#1e88e5" bioc:fill="#bbdefb" color:background-color="#bbdefb" color:border-color="#1e88e5">
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_request" bpmnElement="TextAnnotation_request">
         <dc:Bounds x="275" y="5" width="230" height="53" />
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Shape_TextAnnotation_add" bpmnElement="TextAnnotation_add" bioc:stroke="#1e88e5" bioc:fill="#bbdefb" color:background-color="#bbdefb" color:border-color="#1e88e5">
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_add" bpmnElement="TextAnnotation_add">
         <dc:Bounds x="110" y="39" width="170" height="39" />
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Shape_TextAnnotation_recommendation" bpmnElement="TextAnnotation_recommendation" bioc:stroke="#1e88e5" bioc:fill="#bbdefb" color:background-color="#bbdefb" color:border-color="#1e88e5">
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_recommendation" bpmnElement="TextAnnotation_recommendation">
         <dc:Bounds x="880" y="390" width="170" height="53" />
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Shape_TextAnnotation_fileNote" bpmnElement="TextAnnotation_fileNote" bioc:stroke="#1e88e5" bioc:fill="#bbdefb" color:background-color="#bbdefb" color:border-color="#1e88e5">
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_fileNote" bpmnElement="TextAnnotation_fileNote">
         <dc:Bounds x="1180" y="390" width="140" height="39" />
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Shape_TextAnnotation_writeLetter" bpmnElement="TextAnnotation_writeLetter" bioc:stroke="#1e88e5" bioc:fill="#bbdefb" color:background-color="#bbdefb" color:border-color="#1e88e5">
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_writeLetter" bpmnElement="TextAnnotation_writeLetter">
         <dc:Bounds x="1320" y="390" width="230" height="53" />
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Shape_TextAnnotation_checkLetter" bpmnElement="TextAnnotation_checkLetter" bioc:stroke="#1e88e5" bioc:fill="#bbdefb" color:background-color="#bbdefb" color:border-color="#1e88e5">
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_checkLetter" bpmnElement="TextAnnotation_checkLetter">
         <dc:Bounds x="1470" y="181" width="230" height="53" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="Edge_Flow_start_check" bpmnElement="Flow_start_check">
@@ -816,19 +816,19 @@ execution.removeVariable('customerLetterDraft')</bpmn:script>
           <dc:Bounds x="1021" y="225" width="78" height="14" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Shape_TextAnnotation_mark" bpmnElement="TextAnnotation_mark" bioc:stroke="#1e88e5" bioc:fill="#bbdefb" color:background-color="#bbdefb" color:border-color="#1e88e5">
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_mark" bpmnElement="TextAnnotation_mark">
         <dc:Bounds x="530" y="51" width="220" height="39" />
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Shape_TextAnnotation_boxes" bpmnElement="TextAnnotation_boxes" bioc:stroke="#1e88e5" bioc:fill="#bbdefb" color:background-color="#bbdefb" color:border-color="#1e88e5">
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_boxes" bpmnElement="TextAnnotation_boxes">
         <dc:Bounds x="690" y="300" width="280" height="39" />
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Shape_TextAnnotation_views" bpmnElement="TextAnnotation_views" bioc:stroke="#1e88e5" bioc:fill="#bbdefb" color:background-color="#bbdefb" color:border-color="#1e88e5">
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_views" bpmnElement="TextAnnotation_views">
         <dc:Bounds x="230" y="51" width="190" height="39" />
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Shape_TextAnnotation_read" bpmnElement="TextAnnotation_read" bioc:stroke="#1e88e5" bioc:fill="#bbdefb" color:background-color="#bbdefb" color:border-color="#1e88e5">
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_read" bpmnElement="TextAnnotation_read">
         <dc:Bounds x="390" y="300" width="190" height="39" />
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Shape_TextAnnotation_forensics" bpmnElement="TextAnnotation_forensics" bioc:stroke="#1e88e5" bioc:fill="#bbdefb" color:background-color="#bbdefb" color:border-color="#1e88e5">
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_forensics" bpmnElement="TextAnnotation_forensics">
         <dc:Bounds x="880" y="37" width="170" height="53" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="Edge_Flow_start_views" bpmnElement="Flow_start_views">

@@ -111,7 +111,7 @@ the instance with the claim's business key (it stands in the head of the claim):
 and how often each of the agent's tools ran, and below the variables the agent keeps, such as its state
 (`adHocAgentState`) and the result of each tool (`adHocAgentResults~…`).
 
-<img src="images/webclient-3-cockpit.jpg" alt="The claim in Cockpit: the model with the claim waiting for the decision, the agent's variables below" width="820">
+<img src="images/webclient-3-cockpit.jpg" alt="The claim in Cockpit: the model of the finished claim with how often each tool ran, the agent's variables below" width="820">
 
 ### 4. Read the letter: `customer`
 

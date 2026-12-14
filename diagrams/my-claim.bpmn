@@ -57,10 +57,10 @@ task.name = task.name + ': ' + (task.getVariable('claimTitle') ?: task.getVariab
           <dc:Bounds x="520" y="225" width="81" height="27" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Shape_TextAnnotation_start" bpmnElement="TextAnnotation_start" bioc:stroke="#1e88e5" bioc:fill="#bbdefb" color:background-color="#bbdefb" color:border-color="#1e88e5">
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_start" bpmnElement="TextAnnotation_start">
         <dc:Bounds x="260" y="85" width="160" height="39" />
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Shape_TextAnnotation_customer" bpmnElement="TextAnnotation_customer" bioc:stroke="#1e88e5" bioc:fill="#bbdefb" color:background-color="#bbdefb" color:border-color="#1e88e5">
+      <bpmndi:BPMNShape id="Shape_TextAnnotation_customer" bpmnElement="TextAnnotation_customer">
         <dc:Bounds x="390" y="290" width="220" height="70" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="Edge_Flow_opened_myClaim" bpmnElement="Flow_opened_myClaim">
