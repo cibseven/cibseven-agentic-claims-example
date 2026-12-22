@@ -4,6 +4,10 @@ An AI agent and a person handle a car insurance claim together, in one BPMN proc
 [CIB seven](https://cibseven.org) 3.0.0. The agent works inside an **agentic ad hoc sub-process**: it decides which
 step comes next. A person always makes the decision.
 
+> [!NOTE]
+> **Beta:** the agentic ad hoc sub-process is a beta feature in CIB seven 3.0.0 and not yet intended for production
+> use. More in the [documentation](https://docs.cibseven.org/manual/latest/user-guide/process-engine/agentic-ad-hoc-subprocess/).
+
 The example runs the same process in two ways:
 
 | | **Embedded engine** | **CIB seven webclient** |
